@@ -1,0 +1,1 @@
+Installed `pytest` — all 5 tests pass.
