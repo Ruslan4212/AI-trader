@@ -1,0 +1,176 @@
+import uuid
+from datetime import datetime
+from typing import Optional, List
+from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import text
+from pydantic import BaseModel
+
+from app.core.database import get_db
+from app.api.ws_manager import manager
+from app.trading.engine import get_engine, VirtualExchangeEngine, OrderSide, OrderType
+
+router = APIRouter(tags=["trading"])
+
+class OrderCreate(BaseModel):
+    symbol: str
+    side: str
+    order_type: str = "market"
+    quantity: int
+    price: Optional[float] = None
+
+@router.post("/api/v1/trading/order")
+async def create_order(order: OrderCreate, db: AsyncSession = Depends(get_db)):
+    engine = await get_engine()
+    order.symbol = order.symbol.upper()
+
+    if order.side not in ("buy", "sell"):
+        raise HTTPException(400, "side must be 'buy' or 'sell'")
+    if order.order_type not in ("market", "limit", "stop_loss", "take_profit", "trailing_stop"):
+        raise HTTPException(400, "Invalid order_type")
+
+    if order.order_type == "limit" and order.price is None:
+        raise HTTPException(400, "Price required for limit orders")
+
+    side = OrderSide.BUY if order.side == "buy" else OrderSide.SELL
+    otype = OrderType(order.order_type)
+
+    trade_order = engine.Order(
+        symbol=order.symbol,
+        side=side,
+        order_type=otype,
+        quantity=order.quantity,
+        price=order.price or 0.0,
+    )
+
+    market_price = order.price or BASE_PRICES.get(order.symbol, 100.0)
+    result = await engine.execute_order(trade_order, market_price)
+
+    if not result["success"]:
+        raise HTTPException(400, result.get("reason", "Order failed"))
+
+    await db.execute(
+        text("""
+            INSERT INTO trades (id, symbol, side, order_type, quantity, price, commission, slippage, status, opened_at)
+            VALUES (:id, :symbol, :side, :order_type, :quantity, :price, :commission, :slippage, 'open', :opened_at)
+        """),
+        {
+            "id": result["trade_id"],
+            "symbol": order.symbol,
+            "side": order.side,
+            "order_type": order.order_type,
+            "quantity": result["quantity"],
+            "price": result["execution_price"],
+            "commission": result["commission"],
+            "slippage": result["slippage"],
+            "opened_at": datetime.utcnow(),
+        }
+    )
+    await db.commit()
+
+    await manager.broadcast("orders", {
+        "type": "order_update",
+        "data": {
+            "id": result["trade_id"],
+            "symbol": order.symbol,
+            "side": order.side,
+            "quantity": result["quantity"],
+            "price": result["execution_price"],
+            "status": "filled",
+        }
+    })
+
+    return {"success": True, "trade_id": result["trade_id"], "execution_price": result["execution_price"]}
+
+@router.delete("/api/v1/trading/order/{order_id}")
+async def cancel_order(order_id: str, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        text("UPDATE trades SET status = 'cancelled', closed_at = :closed_at WHERE id = :id AND status = 'open' RETURNING id"),
+        {"id": order_id, "closed_at": datetime.utcnow()}
+    )
+    await db.commit()
+    row = result.fetchone()
+    if not row:
+        raise HTTPException(404, "Order not found or already closed")
+    return {"success": True, "order_id": order_id, "status": "cancelled"}
+
+@router.get("/api/v1/trading/orders")
+async def list_orders(status: Optional[str] = None, db: AsyncSession = Depends(get_db)):
+    query = "SELECT id, symbol, side, order_type, quantity, price, status, opened_at FROM trades WHERE 1=1"
+    params = {}
+    if status:
+        query += " AND status = :status"
+        params["status"] = status
+    query += " ORDER BY opened_at DESC"
+
+    result = await db.execute(text(query), params)
+    rows = result.fetchall()
+    return [
+        {
+            "id": str(row[0]),
+            "symbol": row[1],
+            "side": row[2],
+            "order_type": row[3],
+            "quantity": row[4],
+            "price": float(row[5]) if row[5] else 0,
+            "status": row[6],
+            "opened_at": row[7].isoformat() if hasattr(row[7], 'isoformat') else str(row[7]),
+        }
+        for row in rows
+    ]
+
+@router.get("/api/v1/trading/trades")
+async def list_trades(
+    status: Optional[str] = None,
+    symbol: Optional[str] = None,
+    from_date: Optional[str] = Query(None, alias="from"),
+    to_date: Optional[str] = Query(None, alias="to"),
+    db: AsyncSession = Depends(get_db),
+):
+    query = "SELECT id, symbol, side, order_type, quantity, price, commission, slippage, pnl, status, opened_at, closed_at FROM trades WHERE 1=1"
+    params = {}
+    if status:
+        query += " AND status = :status"
+        params["status"] = status
+    if symbol:
+        query += " AND symbol = :symbol"
+        params["symbol"] = symbol.upper()
+    if from_date:
+        query += " AND opened_at >= :from_date"
+        params["from_date"] = from_date
+    if to_date:
+        query += " AND opened_at <= :to_date"
+        params["to_date"] = to_date
+    query += " ORDER BY opened_at DESC"
+
+    result = await db.execute(text(query), params)
+    rows = result.fetchall()
+    return [
+        {
+            "id": str(row[0]),
+            "symbol": row[1],
+            "side": row[2],
+            "order_type": row[3],
+            "quantity": row[4],
+            "price": float(row[5]) if row[5] else 0,
+            "commission": float(row[6]) if row[6] else 0,
+            "slippage": float(row[7]) if row[7] else 0,
+            "pnl": float(row[8]) if row[8] else None,
+            "status": row[9],
+            "opened_at": row[10].isoformat() if hasattr(row[10], 'isoformat') else str(row[10]),
+            "closed_at": row[11].isoformat() if row[11] and hasattr(row[11], 'isoformat') else (str(row[11]) if row[11] else None),
+        }
+        for row in rows
+    ]
+
+@router.websocket("/ws/orders")
+async def orders_websocket(websocket: WebSocket):
+    await manager.connect(websocket, "orders")
+    try:
+        while True:
+            data = await websocket.receive_text()
+            await websocket.send_json({"type": "pong", "data": "connected"})
+    except WebSocketDisconnect:
+        manager.disconnect(websocket, "orders")
+
+from app.market_data.data_loader import BASE_PRICES

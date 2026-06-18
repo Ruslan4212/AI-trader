@@ -1,0 +1,88 @@
+{
+  "best_approach": "5. Multi-TF 4h+1h 2x leverage",
+  "best_base_name": "5. Multi-TF 4h+1h",
+  "test_return_pct": 20.17,
+  "test_sharpe": 1.687,
+  "test_max_dd": -25.02,
+  "test_win_rate": 40.0,
+  "test_profit_factor": 2.1,
+  "test_total_trades": 75,
+  "test_trades_per_month": 12.5,
+  "keep_symbols": [
+    "LKOH",
+    "MGNT",
+    "NVTK",
+    "ROSN",
+    "TATN"
+  ],
+  "all_results": [
+    {
+      "name": "1. EMA(12,120) Base",
+      "train_return": 34.42,
+      "test_return": -3.11,
+      "test_sharpe": -0.372
+    },
+    {
+      "name": "2. +ATR filter",
+      "train_return": 21.79,
+      "test_return": -0.42,
+      "test_sharpe": 0.041
+    },
+    {
+      "name": "3. +Volume filter",
+      "train_return": 40.18,
+      "test_return": -0.97,
+      "test_sharpe": -0.009
+    },
+    {
+      "name": "4. +Time filter",
+      "train_return": 7.24,
+      "test_return": 4.09,
+      "test_sharpe": 0.753
+    },
+    {
+      "name": "5. Multi-TF 4h+1h",
+      "train_return": 42.67,
+      "test_return": 10.24,
+      "test_sharpe": 1.668
+    },
+    {
+      "name": "6. Ensemble 2/3",
+      "train_return": 32.56,
+      "test_return": -3.29,
+      "test_sharpe": -0.396
+    }
+  ],
+  "variant_results": [
+    {
+      "name": "5. Multi-TF 4h+1h (no mods)",
+      "train_return": 42.67,
+      "test_return": 10.24,
+      "test_sharpe": 1.668
+    },
+    {
+      "name": "5. Multi-TF 4h+1h 2x leverage",
+      "train_return": 87.91,
+      "test_return": 20.17,
+      "test_sharpe": 1.687
+    },
+    {
+      "name": "5. Multi-TF 4h+1h risk2%",
+      "train_return": -10.03,
+      "test_return": 0.21,
+      "test_sharpe": 1.634
+    },
+    {
+      "name": "5. Multi-TF 4h+1h SL(2xATR)",
+      "train_return": 52.41,
+      "test_return": 10.63,
+      "test_sharpe": 1.767
+    },
+    {
+      "name": "5. Multi-TF 4h+1h SL+risk2%",
+      "train_return": -9.93,
+      "test_return": 0.21,
+      "test_sharpe": 1.719
+    }
+  ]
+}

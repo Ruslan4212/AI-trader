@@ -1,0 +1,82 @@
+version: "3.9"
+
+networks:
+  ai_quant_net:
+    driver: bridge
+
+services:
+  postgres:
+    image: timescale/timescaledb:latest-pg16
+    container_name: ai_quant_postgres
+    restart: unless-stopped
+    ports:
+      - "5435:5432"
+    environment:
+      POSTGRES_USER: ai_quant
+      POSTGRES_PASSWORD: ai_quant_pass
+      POSTGRES_DB: ai_quant
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - ai_quant_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: ai_quant_redis
+    restart: unless-stopped
+    ports:
+      - "6381:6379"
+    networks:
+      - ai_quant_net
+
+  backend:
+    build: ./backend
+    container_name: ai_quant_backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+      - redis
+    env_file:
+      - .env
+    networks:
+      - ai_quant_net
+
+  frontend:
+    build: ./frontend
+    container_name: ai_quant_frontend
+    restart: unless-stopped
+    ports:
+      - "5174:5174"
+    depends_on:
+      - backend
+    networks:
+      - ai_quant_net
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:latest
+    container_name: ai_quant_mlflow
+    restart: unless-stopped
+    ports:
+      - "5001:5000"
+    depends_on:
+      - postgres
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri postgresql+psycopg2://ai_quant:ai_quant_pass@postgres:5432/ai_quant
+      --default-artifact-root /mlflow/artifacts
+    environment:
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://ai_quant:ai_quant_pass@postgres:5432/ai_quant
+      MLFLOW_ARTIFACT_ROOT: /mlflow/artifacts
+    volumes:
+      - mlflow_data:/mlflow
+    networks:
+      - ai_quant_net
+
+volumes:
+  postgres_data:
+  mlflow_data:

@@ -1,0 +1,242 @@
+{
+  "results": {
+    "max_pos_2": {
+      "total_return_pct": 0.48,
+      "sharpe_ratio": 2.196,
+      "max_drawdown_pct": -0.17,
+      "win_rate_pct": 75.0,
+      "profit_factor": 15.73,
+      "total_trades": 4,
+      "final_equity": 20096.97
+    },
+    "max_pos_5": {
+      "total_return_pct": 2.12,
+      "sharpe_ratio": 1.895,
+      "max_drawdown_pct": -1.23,
+      "win_rate_pct": 46.15,
+      "profit_factor": 3.33,
+      "total_trades": 13,
+      "final_equity": 20424.39
+    },
+    "max_pos_10": {
+      "total_return_pct": 6.17,
+      "sharpe_ratio": 2.035,
+      "max_drawdown_pct": -2.65,
+      "win_rate_pct": 50.0,
+      "profit_factor": 2.98,
+      "total_trades": 16,
+      "final_equity": 21233.59
+    },
+    "original": {
+      "total_return_pct": 133.35,
+      "sharpe_ratio": 2.739,
+      "max_drawdown_pct": -16.77,
+      "win_rate_pct": 56.25,
+      "profit_factor": 6.08,
+      "total_trades": 16,
+      "final_equity": 46670.85
+    }
+  },
+  "monthly": {
+    "max_pos_2": [
+      {
+        "month": "Jan",
+        "start_equity": 20000.0,
+        "end_equity": 20000.0,
+        "return_pct": 0.0,
+        "low": 20000.0,
+        "high": 20000.0
+      },
+      {
+        "month": "Feb",
+        "start_equity": 20000.0,
+        "end_equity": 20000.0,
+        "return_pct": 0.0,
+        "low": 20000.0,
+        "high": 20000.0
+      },
+      {
+        "month": "Mar",
+        "start_equity": 19999.81,
+        "end_equity": 20020.98,
+        "return_pct": 0.11,
+        "low": 19992.62,
+        "high": 20031.91
+      },
+      {
+        "month": "Apr",
+        "start_equity": 20029.43,
+        "end_equity": 20034.16,
+        "return_pct": 0.02,
+        "low": 19998.64,
+        "high": 20037.57
+      },
+      {
+        "month": "May",
+        "start_equity": 20035.28,
+        "end_equity": 20041.76,
+        "return_pct": 0.03,
+        "low": 20017.75,
+        "high": 20044.08
+      },
+      {
+        "month": "Jun",
+        "start_equity": 20048.42,
+        "end_equity": 20096.97,
+        "return_pct": 0.24,
+        "low": 20041.88,
+        "high": 20096.97
+      }
+    ],
+    "max_pos_5": [
+      {
+        "month": "Jan",
+        "start_equity": 20000.0,
+        "end_equity": 20000.0,
+        "return_pct": 0.0,
+        "low": 20000.0,
+        "high": 20000.0
+      },
+      {
+        "month": "Feb",
+        "start_equity": 20000.0,
+        "end_equity": 20000.0,
+        "return_pct": 0.0,
+        "low": 20000.0,
+        "high": 20000.0
+      },
+      {
+        "month": "Mar",
+        "start_equity": 19999.14,
+        "end_equity": 20254.84,
+        "return_pct": 1.28,
+        "low": 19999.14,
+        "high": 20324.99
+      },
+      {
+        "month": "Apr",
+        "start_equity": 20233.1,
+        "end_equity": 20251.89,
+        "return_pct": 0.09,
+        "low": 20074.5,
+        "high": 20252.71
+      },
+      {
+        "month": "May",
+        "start_equity": 20263.34,
+        "end_equity": 20257.12,
+        "return_pct": -0.03,
+        "low": 20200.67,
+        "high": 20339.1
+      },
+      {
+        "month": "Jun",
+        "start_equity": 20275.14,
+        "end_equity": 20424.39,
+        "return_pct": 0.74,
+        "low": 20261.6,
+        "high": 20424.39
+      }
+    ],
+    "max_pos_10": [
+      {
+        "month": "Jan",
+        "start_equity": 20000.0,
+        "end_equity": 20000.0,
+        "return_pct": 0.0,
+        "low": 20000.0,
+        "high": 20000.0
+      },
+      {
+        "month": "Feb",
+        "start_equity": 20000.0,
+        "end_equity": 20000.0,
+        "return_pct": 0.0,
+        "low": 20000.0,
+        "high": 20000.0
+      },
+      {
+        "month": "Mar",
+        "start_equity": 19997.6,
+        "end_equity": 20652.94,
+        "return_pct": 3.28,
+        "low": 19997.6,
+        "high": 20812.37
+      },
+      {
+        "month": "Apr",
+        "start_equity": 20596.38,
+        "end_equity": 20744.77,
+        "return_pct": 0.72,
+        "low": 20261.12,
+        "high": 20745.73
+      },
+      {
+        "month": "May",
+        "start_equity": 20771.14,
+        "end_equity": 20754.97,
+        "return_pct": -0.08,
+        "low": 20587.97,
+        "high": 20949.9
+      },
+      {
+        "month": "Jun",
+        "start_equity": 20777.89,
+        "end_equity": 21233.59,
+        "return_pct": 2.19,
+        "low": 20713.49,
+        "high": 21233.59
+      }
+    ],
+    "original": [
+      {
+        "month": "Jan",
+        "start_equity": 20000.0,
+        "end_equity": 20000.0,
+        "return_pct": 0.0,
+        "low": 20000.0,
+        "high": 20000.0
+      },
+      {
+        "month": "Feb",
+        "start_equity": 20000.0,
+        "end_equity": 20000.0,
+        "return_pct": 0.0,
+        "low": 20000.0,
+        "high": 20000.0
+      },
+      {
+        "month": "Mar",
+        "start_equity": 19990.0,
+        "end_equity": 22177.34,
+        "return_pct": 10.94,
+        "low": 19623.57,
+        "high": 23226.91
+      },
+      {
+        "month": "Apr",
+        "start_equity": 22056.84,
+        "end_equity": 28112.91,
+        "return_pct": 27.46,
+        "low": 19332.31,
+        "high": 28165.62
+      },
+      {
+        "month": "May",
+        "start_equity": 29535.38,
+        "end_equity": 33487.7,
+        "return_pct": 13.38,
+        "low": 27438.34,
+        "high": 33720.8
+      },
+      {
+        "month": "Jun",
+        "start_equity": 33613.82,
+        "end_equity": 46670.85,
+        "return_pct": 38.84,
+        "low": 31406.16,
+        "high": 46670.85
+      }
+    ]
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "backtest_pure_ml": {
+    "total_return_pct": -97.21,
+    "cagr_pct": -6.6,
+    "sharpe_ratio": -7.807,
+    "sortino_ratio": -8.428,
+    "max_drawdown_pct": -97.21,
+    "win_rate_pct": 23.64,
+    "profit_factor": 0.24,
+    "total_trades": 9946,
+    "final_equity": 558.02
+  },
+  "backtest_ml_ema50": {
+    "total_return_pct": -59.1,
+    "cagr_pct": -1.69,
+    "sharpe_ratio": -0.954,
+    "sortino_ratio": -1.276,
+    "max_drawdown_pct": -60.27,
+    "win_rate_pct": 24.1,
+    "profit_factor": 0.61,
+    "total_trades": 2004,
+    "final_equity": 8179.4
+  },
+  "backtest_ema50_binary": {
+    "total_return_pct": -42.16,
+    "cagr_pct": -1.04,
+    "sharpe_ratio": -0.164,
+    "sortino_ratio": -0.171,
+    "max_drawdown_pct": -53.39,
+    "win_rate_pct": 19.57,
+    "profit_factor": 0.37,
+    "total_trades": 46,
+    "final_equity": 11567.31
+  }
+}
