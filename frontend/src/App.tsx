@@ -18,7 +18,7 @@ function App() {
   useEffect(() => {
     connect()
     return () => disconnect()
-  }, [])
+  }, [connect, disconnect])
 
   return (
     <div className="app-container">

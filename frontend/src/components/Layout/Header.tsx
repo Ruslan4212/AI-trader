@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { useStore } from '../../store/useStore'
+import { api } from '../../services/api'
 
 interface HeaderProps {
   activeView: 'trading' | 'reports' | 'training'
@@ -6,21 +8,34 @@ interface HeaderProps {
 }
 
 export function Header({ activeView, onViewChange }: HeaderProps) {
-  const { wsConnected, strategyStatus, portfolio, quotes, selectedSymbol } = useStore()
+  const { wsConnected, portfolio, quotes, selectedSymbol, setPortfolio } = useStore()
+  const [mlStatus, setMlStatus] = useState<any>(null)
   const quote = quotes?.[selectedSymbol]
 
-  const lastUpdateStr = strategyStatus?.last_update
-    ? new Date(strategyStatus.last_update).toLocaleTimeString('ru-RU')
-    : '—'
+  useEffect(() => {
+    api.getMLStatus().then(setMlStatus).catch(() => {})
+    api.getPortfolio().then(setPortfolio).catch(() => {})
+    const mlInterval = setInterval(() => {
+      api.getMLStatus().then(setMlStatus).catch(() => {})
+    }, 30000)
+    const portfolioInterval = setInterval(() => {
+      api.getPortfolio().then(setPortfolio).catch(() => {})
+    }, 15000)
+    return () => { clearInterval(mlInterval); clearInterval(portfolioInterval) }
+  }, [setPortfolio])
 
-  const signalCount = strategyStatus?.symbols_with_signals ?? 0
+  const tracked = mlStatus?.symbols_tracked ?? 0
+  const positionsCount = portfolio?.positions?.length || 0
+  
+  const pnl = portfolio.totalEquity - portfolio.initialCapital
+  const pnlPct = portfolio.initialCapital > 0 ? (pnl / portfolio.initialCapital) * 100 : 0
 
   return (
     <header className="header">
       <div className="header-left">
         <div className="logo">
-          <span className="logo-icon">▣</span>
-          <span className="logo-text">AI Quant Trader MOEX</span>
+          <span className="logo-icon">◈</span>
+          <span className="logo-text">AI Quant Trader</span>
         </div>
 
         <nav className="nav-tabs">
@@ -49,7 +64,6 @@ export function Header({ activeView, onViewChange }: HeaderProps) {
         <div className="connection-status">
           <span
             className={`status-dot ${wsConnected ? 'connected' : 'disconnected'}`}
-            title={wsConnected ? 'Connected' : 'Disconnected'}
           />
           <span className="status-label">
             {wsConnected ? 'Live' : 'Offline'}
@@ -57,15 +71,12 @@ export function Header({ activeView, onViewChange }: HeaderProps) {
         </div>
 
         <div className="strategy-status-badge">
-          <span className="strategy-name">EMA50</span>
-          <span className={`strategy-state ${signalCount > 0 ? 'active' : 'idle'}`}>
-            {signalCount > 0 ? (
-              <>
-                <span className="pulse-dot" />
-                {' '}Analyzing ({signalCount}{' '}signals)
-              </>
+          <span className="strategy-name">LR</span>
+          <span className={`strategy-state ${tracked > 0 ? 'active' : 'idle'}`}>
+            {tracked > 0 ? (
+              <><span className="pulse-dot" /> {tracked} symbols</>
             ) : (
-              'Waiting for data...'
+              'Collecting data...'
             )}
           </span>
         </div>
@@ -73,11 +84,10 @@ export function Header({ activeView, onViewChange }: HeaderProps) {
         {quote && (
           <div className="header-quote">
             <span className="header-symbol">{selectedSymbol}</span>
-            <span className="header-price">{quote.last.toFixed(2)}</span>
-            <span
-              className="header-change"
-              style={{ color: quote.change >= 0 ? 'var(--accent-green)' : 'var(--accent-red)' }}
-            >
+            <span className="header-price">${quote.last.toFixed(quote.last < 1 ? 4 : 2)}</span>
+            <span className="header-change" style={{
+              color: quote.change >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+            }}>
               {quote.change >= 0 ? '+' : ''}{quote.change.toFixed(2)}%
             </span>
           </div>
@@ -87,13 +97,21 @@ export function Header({ activeView, onViewChange }: HeaderProps) {
       <div className="header-right">
         <div className="header-equity">
           <span className="equity-label">Equity</span>
-          <span className="equity-value">
-            {portfolio.totalEquity.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} ₽
+          <span className="equity-value" style={{ color: pnl >= 0 ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+            ${portfolio.totalEquity.toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </span>
+          <span style={{ fontSize: 10, marginLeft: 4, color: pnl >= 0 ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+            {pnl >= 0 ? '+' : ''}{pnlPct.toFixed(2)}%
+          </span>
+          {positionsCount > 0 && (
+            <span style={{ fontSize: 10, marginLeft: 4, padding: '0 4px', background: 'var(--accent-blue)', borderRadius: 3, color: '#fff' }}>
+              {positionsCount}
+            </span>
+          )}
         </div>
         <div className="last-update">
-          <span className="update-label">Updated</span>
-          <span className="update-time">{lastUpdateStr}</span>
+          <span className="update-label">Strategy</span>
+          <span className="update-time">Universal Soldier</span>
         </div>
       </div>
     </header>

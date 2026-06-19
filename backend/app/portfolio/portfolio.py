@@ -6,28 +6,27 @@ from app.core.database import async_session_factory
 from app.models import Trade, PortfolioSnapshot
 from sqlalchemy import text, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.trading.engine import get_engine
 
 class PortfolioEngine:
     def __init__(self, initial_capital: float = 20000.0):
         self.initial_capital = initial_capital
 
     async def get_current_state(self, session: AsyncSession) -> dict:
-        result = await session.execute(
-            text("SELECT total_equity, cash_balance, open_pnl FROM portfolio_snapshots ORDER BY time DESC LIMIT 1")
-        )
-        row = result.fetchone()
-        if row:
-            return {
-                "total_equity": float(row[0]),
-                "cash_balance": float(row[1]),
-                "open_pnl": float(row[2]),
-                "initial_capital": self.initial_capital,
-            }
+        eng = await get_engine()
+        pos_value = sum(p.quantity * p.current_price for p in eng.positions.values())
+        open_pnl = sum(p.quantity * (p.current_price - p.avg_entry) for p in eng.positions.values())
         return {
-            "total_equity": self.initial_capital,
-            "cash_balance": self.initial_capital,
-            "open_pnl": 0.0,
+            "total_equity": round(eng.cash + pos_value, 2),
+            "cash_balance": round(eng.cash, 2),
+            "open_pnl": round(open_pnl, 2),
             "initial_capital": self.initial_capital,
+            "positions": [
+                {"symbol": p.symbol, "quantity": p.quantity, "avg_entry": p.avg_entry,
+                 "current_price": p.current_price, "pnl": round(p.quantity * (p.current_price - p.avg_entry), 2),
+                 "stop_loss": p.stop_loss, "take_profit": p.take_profit}
+                for p in eng.positions.values()
+            ],
         }
 
     async def get_equity_curve(self, session: AsyncSession, days: int = 365) -> List[dict]:

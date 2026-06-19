@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import numpy as np
 from datetime import date, datetime, timedelta
 from typing import Optional, List
@@ -11,8 +12,10 @@ from app.core.database import get_db
 from app.core.redis import get_redis
 from app.api.ws_manager import manager
 from app.market_data.iss_client import MOEXISSClient
-from app.market_data.data_loader import generate_synthetic_ohlcv, SYMBOLS, BASE_PRICES
+from app.market_data.binance_client import binance_client, CRYPTO_SYMBOLS
+from app.market_data.data_loader import generate_synthetic_ohlcv, fetch_binance_ohlcv, SYMBOLS, BASE_PRICES, interval_to_binance
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["market"])
 
 @router.get("/api/v1/market/symbols")
@@ -33,15 +36,24 @@ async def get_ohlcv(
 ):
     symbol = symbol.upper()
     interval = interval.lower().strip()
-    if interval in ("1d", "daily"):
-        table = "ohlcv_daily"
-        interval_code = "1d"
-    elif interval in ("60", "60min", "1h", "1hour", "hourly"):
-        table = "ohlcv_1min"
-        interval_code = "1h"
-    elif interval in ("1m", "1min", "minute"):
-        table = "ohlcv_1min"
-        interval_code = "1min"
+    
+    # Map frontend intervals to database tables and Binance intervals
+    interval_map = {
+        "1m": ("ohlcv_1min", "1m"),
+        "1min": ("ohlcv_1min", "1m"),
+        "5m": ("ohlcv_1min", "5m"),
+        "15m": ("ohlcv_1min", "15m"),
+        "1h": ("ohlcv_1min", "1h"),
+        "60": ("ohlcv_1min", "1h"),
+        "60min": ("ohlcv_1min", "1h"),
+        "4h": ("ohlcv_1min", "4h"),
+        "1d": ("ohlcv_daily", "1d"),
+        "1D": ("ohlcv_daily", "1d"),
+        "daily": ("ohlcv_daily", "1d"),
+    }
+    
+    if interval in interval_map:
+        table, interval_code = interval_map[interval]
     else:
         table = "ohlcv_daily"
         interval_code = "1d"
@@ -80,29 +92,59 @@ async def get_ohlcv(
             for row in rows
         ]
     else:
-        # Normalize interval for synthetic data
-        synth_interval = interval_code
-        if interval == "1D" or interval == "daily":
-            synth_interval = "1d"
-        elif interval == "60" or interval == "1H" or interval == "1h":
-            synth_interval = "1h"
-        elif interval == "1m" or interval == "1min":
-            synth_interval = "1min"
-        else:
-            synth_interval = "1d"
-        
-        days = (to_date_obj - from_date_obj).days
-        df = generate_synthetic_ohlcv(symbol, days=max(days, 1), interval=synth_interval)
-        data = df.to_dict(orient="records")
-        for d in data:
-            if hasattr(d["time"], 'isoformat'):
-                d["time"] = d["time"].isoformat()
+        # For crypto symbols, fetch real data from Binance
+        if symbol in ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"]:
+            binance_interval = interval_to_binance(interval_code)
+            df = await fetch_binance_ohlcv(symbol, interval=binance_interval, limit=500)
+            if not df.empty:
+                data = df.to_dict(orient="records")
+                for d in data:
+                    if hasattr(d["time"], 'isoformat'):
+                        d["time"] = d["time"].isoformat()
+                    else:
+                        d["time"] = str(d["time"])
+                    for k in ["open", "high", "low", "close", "volume"]:
+                        if hasattr(d[k], 'item'):
+                            d[k] = d[k].item()
+                    d["volume"] = int(d["volume"])
             else:
-                d["time"] = str(d["time"])
-            for k in ["open", "high", "low", "close", "volume"]:
-                if hasattr(d[k], 'item'):
-                    d[k] = d[k].item()
-            d["volume"] = int(d["volume"])
+                # Fallback to synthetic if Binance fails
+                days = (to_date_obj - from_date_obj).days
+                df = generate_synthetic_ohlcv(symbol, days=max(days, 1), interval=interval_code)
+                data = df.to_dict(orient="records")
+                for d in data:
+                    if hasattr(d["time"], 'isoformat'):
+                        d["time"] = d["time"].isoformat()
+                    else:
+                        d["time"] = str(d["time"])
+                    for k in ["open", "high", "low", "close", "volume"]:
+                        if hasattr(d[k], 'item'):
+                            d[k] = d[k].item()
+                    d["volume"] = int(d["volume"])
+        else:
+            # For non-crypto symbols, use synthetic data
+            synth_interval = interval_code
+            if interval == "1D" or interval == "daily":
+                synth_interval = "1d"
+            elif interval == "60" or interval == "1H" or interval == "1h":
+                synth_interval = "1h"
+            elif interval == "1m" or interval == "1min":
+                synth_interval = "1min"
+            else:
+                synth_interval = "1d"
+            
+            days = (to_date_obj - from_date_obj).days
+            df = generate_synthetic_ohlcv(symbol, days=max(days, 1), interval=synth_interval)
+            data = df.to_dict(orient="records")
+            for d in data:
+                if hasattr(d["time"], 'isoformat'):
+                    d["time"] = d["time"].isoformat()
+                else:
+                    d["time"] = str(d["time"])
+                for k in ["open", "high", "low", "close", "volume"]:
+                    if hasattr(d[k], 'item'):
+                        d[k] = d[k].item()
+                d["volume"] = int(d["volume"])
 
     return {
         "symbol": symbol,
@@ -156,13 +198,59 @@ async def get_orderbook(symbol: str):
         "asks": asks,
     }
 
+@router.get("/api/v1/market/binance/status")
+async def get_binance_status():
+    quotes = binance_client.get_all_quotes()
+    fallback_active = not binance_client.is_connected
+
+    quotes_data = {}
+    for symbol, q in quotes.items():
+        quotes_data[symbol] = {
+            "last": q.last,
+            "bid": q.bid,
+            "ask": q.ask,
+            "spread": round(q.spread, 6),
+            "volume": q.volume,
+            "change": q.change,
+        }
+
+    return {
+        "connected": binance_client.is_connected,
+        "symbols": CRYPTO_SYMBOLS,
+        "quotes": quotes_data,
+        "stats": {
+            "connected_since": binance_client.stats.connected_since,
+            "last_message_at": binance_client.stats.last_message_at,
+            "reconnect_count": binance_client.stats.reconnect_count,
+            "messages_received": binance_client.stats.messages_received,
+        },
+        "fallback_active": fallback_active,
+    }
+
+
 @router.websocket("/ws/market/{symbol}")
 async def market_websocket(websocket: WebSocket, symbol: str):
     await manager.connect(websocket, "market")
     try:
+        # Send initial data
+        await websocket.send_json({
+            "type": "connected",
+            "data": {"symbol": symbol}
+        })
+        
+        # Keep connection alive
         while True:
-            data = await websocket.receive_text()
+            try:
+                # Wait for messages with timeout
+                data = await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
+                # Handle ping/pong or other messages
+                if data == "ping":
+                    await websocket.send_json({"type": "pong"})
+            except asyncio.TimeoutError:
+                # Send keepalive ping
+                await websocket.send_json({"type": "ping"})
     except WebSocketDisconnect:
         manager.disconnect(websocket, "market")
-    except Exception:
+    except Exception as e:
+        logger.error(f"WebSocket error: {e}")
         manager.disconnect(websocket, "market")

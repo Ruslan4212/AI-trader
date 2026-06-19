@@ -5,14 +5,69 @@ from datetime import datetime, timedelta
 from sqlalchemy import text
 from app.core.database import async_session_factory
 from app.market_data.iss_client import MOEXISSClient
+import httpx
 
-SYMBOLS = ["SBER", "GAZP", "LKOH", "YNDX", "ROSN", "TATN", "NVTK", "MGNT", "MOEX", "VTBR"]
+SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"]
 
 BASE_PRICES = {
-    "SBER": 300.0, "GAZP": 170.0, "LKOH": 7000.0, "YNDX": 2500.0,
-    "ROSN": 560.0, "TATN": 670.0, "NVTK": 1500.0, "MGNT": 6500.0,
-    "MOEX": 220.0, "VTBR": 0.025,
+    "BTCUSDT": 67000.0,
+    "ETHUSDT": 3500.0,
+    "SOLUSDT": 170.0,
+    "BNBUSDT": 600.0,
+    "XRPUSDT": 0.55,
+    "DOGEUSDT": 0.15,
 }
+
+BINANCE_API = "https://api.binance.com/api/v3"
+
+def interval_to_binance(interval: str) -> str:
+    """Convert our interval format to Binance kline interval."""
+    mapping = {
+        "1d": "1d",
+        "1h": "1h",
+        "1min": "1m",
+        "5m": "5m",
+        "15m": "15m",
+        "4h": "4h",
+    }
+    return mapping.get(interval, "1d")
+
+async def fetch_binance_ohlcv(symbol: str, interval: str = "1d", limit: int = 500) -> pd.DataFrame:
+    """Fetch real OHLCV data from Binance API."""
+    binance_interval = interval_to_binance(interval)
+    url = f"{BINANCE_API}/klines"
+    params = {
+        "symbol": symbol.upper(),
+        "interval": binance_interval,
+        "limit": limit,
+    }
+    
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(url, params=params)
+            response.raise_for_status()
+            data = response.json()
+        
+        if not data:
+            return pd.DataFrame()
+        
+        df = pd.DataFrame(data, columns=[
+            "open_time", "open", "high", "low", "close", "volume",
+            "close_time", "quote_volume", "trades", "taker_buy_base",
+            "taker_buy_quote", "ignore"
+        ])
+        
+        df["time"] = pd.to_datetime(df["open_time"], unit="ms")
+        df["symbol"] = symbol
+        df = df[["time", "symbol", "open", "high", "low", "close", "volume"]].copy()
+        
+        for col in ["open", "high", "low", "close", "volume"]:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+        
+        return df
+    except Exception as e:
+        print(f"Error fetching Binance data for {symbol}: {e}")
+        return pd.DataFrame()
 
 def generate_synthetic_ohlcv(symbol: str, days: int = 365, interval: str = "1d") -> pd.DataFrame:
     """Generate synthetic OHLCV data mimicking real MOEX stocks."""
@@ -32,15 +87,25 @@ def generate_synthetic_ohlcv(symbol: str, days: int = 365, interval: str = "1d")
     returns = np.random.normal(0.0001, 0.02, n_points)
     price = base_price * np.exp(np.cumsum(returns))
     
+    # Generate realistic OHLC: open and close should differ significantly
+    daily_volatility = np.abs(np.random.normal(0, 0.015, n_points))
+    open_offset = np.random.normal(0, 0.008, n_points)
+    close_offset = np.random.normal(0, 0.008, n_points)
+    
     df = pd.DataFrame({
         "time": times[:n_points],
         "symbol": symbol,
-        "open": price * (1 + np.random.normal(0, 0.001, n_points)),
-        "high": price * (1 + np.abs(np.random.normal(0, 0.005, n_points))),
-        "low": price * (1 - np.abs(np.random.normal(0, 0.005, n_points))),
-        "close": price,
+        "open": price * (1 + open_offset),
+        "high": price * (1 + daily_volatility),
+        "low": price * (1 - daily_volatility),
+        "close": price * (1 + close_offset),
         "volume": np.random.randint(100000, 5000000, n_points).astype(np.int64),
     })
+    
+    # Ensure high >= max(open, close) and low <= min(open, close)
+    df["high"] = df[["open", "close", "high"]].max(axis=1)
+    df["low"] = df[["open", "close", "low"]].min(axis=1)
+    
     return df
 
 async def load_market_data():

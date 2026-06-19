@@ -18,6 +18,8 @@ class Settings(BaseSettings):
 
     moex_iss_base_url: str = "https://iss.moex.com/iss"
 
+    binance_ws_url: str = "wss://stream.binance.com:9443"
+
     backend_host: str = "0.0.0.0"
     backend_port: int = 8000
 

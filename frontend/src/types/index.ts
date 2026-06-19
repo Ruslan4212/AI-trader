@@ -34,11 +34,22 @@ export interface Order {
   aiReasoning: any | null
 }
 
+export interface Position {
+  symbol: string
+  quantity: number
+  avgEntry: number
+  currentPrice: number
+  pnl: number
+  stopLoss: number
+  takeProfit: number
+}
+
 export interface PortfolioState {
   totalEquity: number
   cashBalance: number
   openPnl: number
   initialCapital: number
+  positions?: Position[]
 }
 
 export interface PortfolioMetrics {

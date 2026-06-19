@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from app.core.database import get_db
 from app.api.ws_manager import manager
-from app.trading.engine import get_engine, VirtualExchangeEngine, OrderSide, OrderType
+from app.trading.engine import get_engine, VirtualExchangeEngine, Order, OrderSide, OrderType
 
 router = APIRouter(tags=["trading"])
 
@@ -16,8 +16,10 @@ class OrderCreate(BaseModel):
     symbol: str
     side: str
     order_type: str = "market"
-    quantity: int
+    quantity: float
     price: Optional[float] = None
+    stop_loss: Optional[float] = None
+    take_profit: Optional[float] = None
 
 @router.post("/api/v1/trading/order")
 async def create_order(order: OrderCreate, db: AsyncSession = Depends(get_db)):
@@ -35,7 +37,7 @@ async def create_order(order: OrderCreate, db: AsyncSession = Depends(get_db)):
     side = OrderSide.BUY if order.side == "buy" else OrderSide.SELL
     otype = OrderType(order.order_type)
 
-    trade_order = engine.Order(
+    trade_order = Order(
         symbol=order.symbol,
         side=side,
         order_type=otype,
@@ -49,10 +51,19 @@ async def create_order(order: OrderCreate, db: AsyncSession = Depends(get_db)):
     if not result["success"]:
         raise HTTPException(400, result.get("reason", "Order failed"))
 
+    if side == OrderSide.BUY and order.symbol in engine.positions:
+        pos = engine.positions[order.symbol]
+        if order.stop_loss is not None:
+            pos.stop_loss = order.stop_loss
+        if order.take_profit is not None:
+            pos.take_profit = order.take_profit
+
+    pnl = result.get("pnl")
+
     await db.execute(
         text("""
-            INSERT INTO trades (id, symbol, side, order_type, quantity, price, commission, slippage, status, opened_at)
-            VALUES (:id, :symbol, :side, :order_type, :quantity, :price, :commission, :slippage, 'open', :opened_at)
+            INSERT INTO trades (id, symbol, side, order_type, quantity, price, commission, slippage, pnl, status, opened_at)
+            VALUES (:id, :symbol, :side, :order_type, :quantity, :price, :commission, :slippage, :pnl, 'open', :opened_at)
         """),
         {
             "id": result["trade_id"],
@@ -63,12 +74,13 @@ async def create_order(order: OrderCreate, db: AsyncSession = Depends(get_db)):
             "price": result["execution_price"],
             "commission": result["commission"],
             "slippage": result["slippage"],
+            "pnl": pnl,
             "opened_at": datetime.utcnow(),
         }
     )
     await db.commit()
 
-    await manager.broadcast("orders", {
+    await manager.broadcast("market", {
         "type": "order_update",
         "data": {
             "id": result["trade_id"],
@@ -77,6 +89,22 @@ async def create_order(order: OrderCreate, db: AsyncSession = Depends(get_db)):
             "quantity": result["quantity"],
             "price": result["execution_price"],
             "status": "filled",
+        }
+    })
+
+    await manager.broadcast("market", {
+        "type": "portfolio_update",
+        "data": {
+            "total_equity": round(engine.equity, 2),
+            "cash_balance": round(engine.cash, 2),
+            "open_pnl": sum(p.pnl for p in engine.positions.values()),
+            "initial_capital": 20000.0,
+            "positions": [
+                {"symbol": p.symbol, "quantity": p.quantity, "avg_entry": p.avg_entry,
+                 "current_price": p.current_price, "pnl": p.pnl,
+                 "stop_loss": p.stop_loss, "take_profit": p.take_profit}
+                for p in engine.positions.values()
+            ],
         }
     })
 
@@ -96,7 +124,7 @@ async def cancel_order(order_id: str, db: AsyncSession = Depends(get_db)):
 
 @router.get("/api/v1/trading/orders")
 async def list_orders(status: Optional[str] = None, db: AsyncSession = Depends(get_db)):
-    query = "SELECT id, symbol, side, order_type, quantity, price, status, opened_at FROM trades WHERE 1=1"
+    query = "SELECT id, symbol, side, order_type, quantity, price, pnl, status, opened_at FROM trades WHERE 1=1"
     params = {}
     if status:
         query += " AND status = :status"
@@ -113,8 +141,9 @@ async def list_orders(status: Optional[str] = None, db: AsyncSession = Depends(g
             "order_type": row[3],
             "quantity": row[4],
             "price": float(row[5]) if row[5] else 0,
-            "status": row[6],
-            "opened_at": row[7].isoformat() if hasattr(row[7], 'isoformat') else str(row[7]),
+            "pnl": float(row[6]) if row[6] else None,
+            "status": row[7],
+            "openedAt": row[8].isoformat() if hasattr(row[8], 'isoformat') else str(row[8]),
         }
         for row in rows
     ]

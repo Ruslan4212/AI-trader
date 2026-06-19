@@ -1,250 +1,329 @@
-import os, sys, json, numpy as np, pandas as pd, yaml, warnings
+#!/usr/bin/env python3
+"""
+Monthly breakdown report for Ultimate Enhanced Strategy
+"""
+
+import warnings
+from pathlib import Path
+import numpy as np
+import pandas as pd
+from lightgbm import LGBMRegressor
+
 warnings.filterwarnings("ignore")
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from data.moex_loader import load_data, generate_synthetic_data
-from data.features import prepare_features, get_feature_columns, create_target
-from backtest.backtest_engine import BacktestEngine
+DATA_DIR = Path("/home/rus/AIprojectFree/ml_training/data/crypto_5min")
 
-def compute_monthly_with_positions(engine, all_dates):
-    """Compute monthly breakdown including unrealized P&L from open positions."""
-    equity_points = engine.equity_curve
-    if not equity_points:
-        return {}
+CONFIDENCE_THRESHOLD = 0.010
+TAKE_PROFIT = 0.025
+STOP_LOSS = 0.015
+TRAILING_LOCK = 0.015
+HORIZON = 12
+TOP_K = 3
+TRAIN_WINDOW_DAYS = 60
+RETRAIN_FREQ_DAYS = 7
+MIN_TRAIN_ROWS = 5000
+COMMISSION = 0.0005
+SLIPPAGE = 0.0005
+PRICE_COLS = ["open", "high", "low", "close", "volume"]
 
-    eq_df = pd.DataFrame(equity_points)
-    eq_df["time"] = pd.to_datetime(eq_df["time"])
-    eq_df["month"] = eq_df["time"].dt.to_period("M")
 
-    # Get trade data
-    trades = engine.trades
-    trade_data = []
-    for t in trades:
-        ts = pd.to_datetime(t.timestamp) if not isinstance(t.timestamp, pd.Timestamp) else t.timestamp
-        trade_data.append({
-            "time": ts,
-            "symbol": t.symbol,
-            "side": t.side,
-            "pnl": t.pnl,
-            "quantity": t.quantity,
-            "price": t.price,
-        })
-    trade_df = pd.DataFrame(trade_data) if trade_data else pd.DataFrame()
+def get_pairs():
+    files = sorted(DATA_DIR.glob("*_5m.csv"))
+    return [f.stem.replace("_5m", "") for f in files]
 
-    all_months = pd.period_range("2026-01", "2026-12", freq="M")
-    monthly = {}
 
-    prev_equity = engine.initial_capital
+def load_pair(pair, start, end):
+    path = DATA_DIR / f"{pair.lower()}_5m.csv"
+    if not path.exists():
+        return None
+    df = pd.read_csv(path, parse_dates=["time"])
+    df.columns = [c.lower() for c in df.columns]
+    df = df.sort_values("time").reset_index(drop=True)
+    df = df[(df["time"] >= start) & (df["time"] <= end)].copy()
+    if len(df) < 1000:
+        return None
+    return df
 
-    for m in all_months:
-        meq = eq_df[eq_df["month"] == m]
-        mt = trade_df[trade_df["time"].dt.to_period("M") == m] if not trade_df.empty else pd.DataFrame()
 
-        if not meq.empty:
-            start_eq = meq.iloc[0]["equity"]
-            end_eq = meq.iloc[-1]["equity"]
-            max_eq = meq["equity"].max()
-            min_eq = meq["equity"].min()
-            peak = meq["equity"].cummax()
-            dd = ((meq["equity"] - peak) / peak * 100).min()
+def rsi(prices, window=14):
+    delta = prices.diff()
+    gain = delta.where(delta > 0, 0.0)
+    loss = -delta.where(delta < 0, 0.0)
+    avg_gain = gain.ewm(alpha=1.0 / window, min_periods=window, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1.0 / window, min_periods=window, adjust=False).mean()
+    rs = avg_gain / avg_loss.replace(0, np.nan)
+    return 100 - (100 / (1 + rs))
+
+
+def compute_pair_features(df):
+    df = df.copy()
+    df = df.set_index("time").sort_index()
+    close = df["close"]
+    volume = df["volume"]
+
+    for w in [1, 3, 6, 12, 24, 48]:
+        df[f"ret_{w}"] = close / close.shift(w) - 1
+    df["rsi_14"] = rsi(close, 14)
+    ema_12 = close.ewm(span=12, adjust=False).mean()
+    ema_48 = close.ewm(span=48, adjust=False).mean()
+    df["close_ema_12"] = close / ema_12.replace(0, np.nan)
+    df["ema_12_48"] = ema_12 / ema_48.replace(0, np.nan)
+    log_ret = np.log(close / close.shift(1))
+    df["vol_12"] = log_ret.rolling(12).std()
+    df["vol_48"] = log_ret.rolling(48).std()
+    vol_sma = volume.rolling(24).mean()
+    df["volume_ratio"] = volume / vol_sma.replace(0, np.nan)
+    df[f"target_{HORIZON}"] = close.shift(-HORIZON) / close - 1
+    return df
+
+
+def get_dynamic_leverage(confidence):
+    if confidence >= 0.020:
+        return 4.0
+    elif confidence >= 0.015:
+        return 3.5
+    elif confidence >= 0.012:
+        return 3.0
+    elif confidence >= 0.010:
+        return 2.5
+    else:
+        return 2.0
+
+
+def simulate_trade(entry_price, direction, future_prices):
+    entry = entry_price * (1 + direction * SLIPPAGE)
+    locked_profit = False
+    peak_pnl = 0.0
+    exit_pnl = 0.0
+
+    for price in future_prices:
+        if direction == 1:
+            current_pnl = (price / entry - 1)
         else:
-            start_eq = prev_equity
-            end_eq = prev_equity
-            max_eq = prev_equity
-            min_eq = prev_equity
-            dd = 0.0
+            current_pnl = (entry / price - 1)
 
-        # Closed trades (sell side with realized P&L)
-        sells = mt[mt["side"] == "sell"] if not mt.empty else pd.DataFrame()
-        num_trades = len(sells)
-        gross_profit = sells[sells["pnl"] > 0]["pnl"].sum() if num_trades > 0 else 0.0
-        gross_loss = sells[sells["pnl"] < 0]["pnl"].sum() if num_trades > 0 else 0.0
-        realized_pnl = gross_profit + gross_loss
+        peak_pnl = max(peak_pnl, current_pnl)
 
-        win_rate = 0.0
-        if num_trades > 0:
-            win_rate = len(sells[sells["pnl"] > 0]) / num_trades * 100
+        if not locked_profit and peak_pnl >= TRAILING_LOCK:
+            locked_profit = True
 
-        net_change = end_eq - start_eq
-        unrealized_pnl = net_change - realized_pnl
+        if locked_profit and current_pnl < TRAILING_LOCK:
+            exit_pnl = TRAILING_LOCK
+            break
+        if current_pnl >= TAKE_PROFIT:
+            exit_pnl = TAKE_PROFIT
+            break
+        if not locked_profit and current_pnl <= -STOP_LOSS:
+            exit_pnl = -STOP_LOSS
+            break
+    else:
+        exit_pnl = current_pnl
 
-        monthly[m] = {
-            "month": str(m),
-            "starting_equity": round(start_eq, 2),
-            "ending_equity": round(end_eq, 2),
-            "net_change": round(net_change, 2),
-            "return_pct": round((net_change / start_eq) * 100, 2) if start_eq > 0 else 0.0,
-            "closed_trades": num_trades,
-            "realized_pnl": round(realized_pnl, 2),
-            "unrealized_pnl": round(unrealized_pnl, 2),
-            "gross_profit": round(gross_profit, 2),
-            "gross_loss": round(abs(gross_loss), 2),
-            "max_drawdown_pct": round(dd, 2),
-            "win_rate_pct": round(win_rate, 1),
-            "max_equity": round(max_eq, 2),
-            "min_equity": round(min_eq, 2),
-        }
-        prev_equity = end_eq
-
-    return monthly
+    return exit_pnl - 2 * COMMISSION - 2 * SLIPPAGE
 
 
 def main():
-    with open("configs/train_config.yaml") as f:
-        config = yaml.safe_load(f)
+    print("="*80)
+    print("MONTHLY REPORT - ULTIMATE ENHANCED STRATEGY")
+    print("="*80)
 
-    print("=" * 60)
-    print("AI Quant Trading Platform — 2026 Monthly P&L Backtest")
-    print("=" * 60)
-    print(f"Initial Capital: {config['backtest']['initial_capital']} RUB")
-    print(f"Commission: {config['backtest']['commission_rate']*100:.3f}%")
-    print("=" * 60)
+    # Full period: 2024-10 to 2026-06
+    global_start = pd.Timestamp("2024-07-01")
+    global_end = pd.Timestamp("2026-06-16 23:55")
 
-    # Load full dataset (2023-2026) so features compute correctly
-    print("\nLoading full synthetic dataset (2023-2026)...")
-    df = load_data(use_synthetic=True)
-    print(f"Total rows: {len(df)}")
+    pairs = get_pairs()[:10]
+    print(f"\nLoading data for {len(pairs)} pairs...")
 
-    # Compute features on FULL data to avoid NaN from lookback windows
-    print("Computing features on full dataset...")
-    df = prepare_features(df)
-    df = df.dropna()
-    print(f"After features/dropna: {len(df)} rows")
+    all_data = {}
+    for pair in pairs:
+        df = load_pair(pair, global_start, global_end)
+        if df is not None:
+            df = compute_pair_features(df)
+            all_data[pair] = df
+            print(f"  ✓ {pair}: {len(df)} rows")
 
-    # Now slice to 2026 only
-    test_df = df[(df["time"] >= config["backtest"]["start"]) &
-                 (df["time"] <= config["backtest"]["end"])].copy()
-    print(f"2026 trading rows: {len(test_df)}")
-    date_range = sorted(test_df["time"].unique())
-    print(f"Trading days: {len(date_range)} ({date_range[0]} to {date_range[-1]})")
+    common_times = all_data[pairs[0]].index
+    for df in all_data.values():
+        common_times = common_times.intersection(df.index)
+    common_times = pd.DatetimeIndex(sorted(common_times))
 
-    # Generate mock predictions
-    feature_cols = get_feature_columns()
-    X_test = test_df[feature_cols].values
-    np.random.seed(42)
-    predictions = np.random.uniform(0.3, 0.7, len(X_test))
+    stacked_rows = []
+    for pair, df in all_data.items():
+        df = df.reindex(common_times)
+        df[PRICE_COLS] = df[PRICE_COLS].ffill(limit=3)
+        df = df.dropna(subset=PRICE_COLS)
+        df["pair"] = pair
+        stacked_rows.append(df)
 
-    # Run backtest
-    print("Running backtest...")
-    engine = BacktestEngine(config)
-    results = engine.run(test_df, test_df, predictions)
+    stacked = pd.concat(stacked_rows, ignore_index=False)
+    stacked = stacked.reset_index().rename(columns={"index": "time"})
+    stacked["pair"] = stacked["pair"].astype("category")
 
-    # Monthly breakdown
-    monthly = compute_monthly_with_positions(engine, date_range)
+    exclude = set(PRICE_COLS + ["time", "pair", f"target_{HORIZON}"])
+    feature_cols = [c for c in stacked.columns if c not in exclude and pd.api.types.is_numeric_dtype(stacked[c])]
 
-    # Buy & Hold per symbol
-    symbols = sorted(test_df["symbol"].unique())
-    bh_returns = {}
-    for symbol in symbols:
-        sym_data = test_df[test_df["symbol"] == symbol].sort_values("time")
-        if len(sym_data) > 1:
-            bh = (sym_data["close"].iloc[-1] / sym_data["close"].iloc[0] - 1) * 100
-            bh_returns[symbol] = round(bh, 2)
+    print(f"Features: {len(feature_cols)}")
 
-    # Print monthly table
-    print("\n" + "=" * 155)
-    print("MONTHLY PROFIT & LOSS BREAKDOWN — 2026")
-    print("=" * 155)
-    header = (
-        f"{'Month':<10} {'Start Eq':>10} {'End Eq':>10} {'Change':>10} {'Return':>8} "
-        f"{'Trades':>7} {'Realized':>10} {'Unrealized':>12} {'Gross P':>10} {'Gross L':>10} "
-        f"{'Max DD':>8} {'Win%':>7}"
-    )
-    print(header)
-    print("-" * 155)
+    # Run single continuous backtest
+    test_start = pd.Timestamp("2024-10-01")
+    test_end = pd.Timestamp("2026-06-16 23:55")
+    target_col = f"target_{HORIZON}"
+    test_days = pd.date_range(test_start, test_end, freq="D")
 
-    annual_start = list(monthly.values())[0]["starting_equity"] if monthly else engine.initial_capital
-    annual_end = list(monthly.values())[-1]["ending_equity"] if monthly else engine.initial_capital
-    annual_trades = 0
-    annual_realized = 0.0
-    annual_unrealized = 0.0
-    annual_gp = 0.0
-    annual_gl = 0.0
-    annual_dd = 0.0
+    trades = []
+    model = None
+    last_train_day = -RETRAIN_FREQ_DAYS
 
-    for m in sorted(monthly.keys()):
-        d = monthly[m]
-        print(
-            f"{d['month']:<10} {d['starting_equity']:>10.2f} {d['ending_equity']:>10.2f} "
-            f"{d['net_change']:>+10.2f} {d['return_pct']:>+7.2f}% "
-            f"{d['closed_trades']:>7d} {d['realized_pnl']:>+10.2f} {d['unrealized_pnl']:>+11.2f} "
-            f"{d['gross_profit']:>10.2f} {d['gross_loss']:>10.2f} {d['max_drawdown_pct']:>7.2f}% {d['win_rate_pct']:>6.1f}%"
-        )
-        annual_trades += d["closed_trades"]
-        annual_realized += d["realized_pnl"]
-        annual_unrealized += d["unrealized_pnl"]
-        annual_gp += d["gross_profit"]
-        annual_gl += d["gross_loss"]
+    print(f"\nRunning backtest: {test_start.date()} → {test_end.date()}")
+    print(f"Total days: {len(test_days)}")
 
-    print("-" * 155)
-    annual_return = ((annual_end - annual_start) / annual_start) * 100 if annual_start > 0 else 0
-    print(
-        f"{'ANNUAL':<10} {annual_start:>10.2f} {annual_end:>10.2f} "
-        f"{annual_end - annual_start:>+10.2f} {annual_return:>+7.2f}% "
-        f"{annual_trades:>7d} {annual_realized:>+10.2f} {annual_unrealized:>+11.2f} "
-        f"{annual_gp:>10.2f} {annual_gl:>10.2f} {'':>8} {'':>6}"
-    )
-    print("=" * 155)
+    for i, day in enumerate(test_days):
+        if i % 60 == 0:
+            print(f"  Day {i+1}/{len(test_days)}")
 
-    # Comparison table
-    print("\n" + "=" * 60)
-    print("AI TRADER vs BUY & HOLD — 2026")
-    print("=" * 60)
-    ai_return = results["total_return_pct"]
-    print(f"{'Symbol':<10} {'Buy & Hold':>12} {'AI Trader':>12} {'Advantage':>12}")
-    print("-" * 46)
-    for symbol in sorted(bh_returns.keys()):
-        bh = bh_returns[symbol]
-        print(f"{symbol:<10} {bh:>11.2f}% {ai_return:>11.2f}% {ai_return - bh:>11.2f}%")
-    print("-" * 46)
-    avg_bh = np.mean(list(bh_returns.values()))
-    print(f"{'AVERAGE':<10} {avg_bh:>11.2f}% {ai_return:>11.2f}% {ai_return - avg_bh:>11.2f}%")
-    print("=" * 46)
+        if model is None or (i - last_train_day) >= RETRAIN_FREQ_DAYS:
+            train_end = day - pd.Timedelta(days=1)
+            train_start = train_end - pd.Timedelta(days=TRAIN_WINDOW_DAYS)
 
-    # Key metrics
-    print("\n" + "=" * 55)
-    print("KEY METRICS (Annual)")
-    print("=" * 55)
-    km = [
-        ("Initial Capital", f"{config['backtest']['initial_capital']:,.2f} RUB"),
-        ("Final Equity", f"{results['final_equity']:,.2f} RUB"),
-        ("Total Return", f"{results['total_return_pct']:+.2f}%"),
-        ("CAGR", f"{results['cagr_pct']:+.2f}%"),
-        ("Sharpe Ratio", f"{results['sharpe_ratio']:.3f}"),
-        ("Sortino Ratio", f"{results['sortino_ratio']:.3f}"),
-        ("Max Drawdown", f"{results['max_drawdown_pct']:.2f}%"),
-        ("Win Rate", f"{results['win_rate_pct']:.1f}%"),
-        ("Profit Factor", f"{results['profit_factor']:.2f}"),
-        ("Total Trades", f"{results['total_trades']}"),
-        ("Avg B&H Return", f"{avg_bh:.2f}%"),
-        ("AI Advantage", f"{ai_return - avg_bh:+.2f}%"),
-    ]
-    for label, val in km:
-        print(f"  {label:<22} {val}")
+            train_mask = (stacked["time"] >= train_start) & (stacked["time"] <= train_end)
+            train_df = stacked.loc[train_mask].dropna(subset=feature_cols + [target_col])
 
-    # Save detailed results
-    enhanced = {
-        "monthly": {str(m): monthly[m] for m in sorted(monthly.keys())},
-        "annual": {
-            "initial_capital": config["backtest"]["initial_capital"],
-            "final_equity": results["final_equity"],
-            "total_return_pct": results["total_return_pct"],
-            "cagr_pct": results["cagr_pct"],
-            "sharpe_ratio": results["sharpe_ratio"],
-            "sortino_ratio": results["sortino_ratio"],
-            "max_drawdown_pct": results["max_drawdown_pct"],
-            "win_rate_pct": results["win_rate_pct"],
-            "profit_factor": results["profit_factor"],
-            "total_trades": results["total_trades"],
-        },
-        "buy_and_hold": bh_returns,
-        "avg_buy_and_hold_return_pct": round(avg_bh, 2),
-        "ai_advantage_pct": round(ai_return - avg_bh, 2),
-    }
-    os.makedirs("results", exist_ok=True)
-    with open("results/backtest_2026_monthly.json", "w") as f:
-        json.dump(enhanced, f, indent=2, default=str)
-    print(f"\nDetailed results saved to results/backtest_2026_monthly.json")
+            if len(train_df) >= MIN_TRAIN_ROWS:
+                X_train = train_df[feature_cols].fillna(0).values
+                y_train = train_df[target_col].astype(float).values
+
+                model = LGBMRegressor(
+                    n_estimators=100, learning_rate=0.05, max_depth=5,
+                    num_leaves=32, subsample=0.8, colsample_bytree=0.8,
+                    random_state=42, n_jobs=4, verbose=-1
+                )
+                model.fit(X_train, y_train)
+                last_train_day = i
+
+        if model is None:
+            continue
+
+        pred_mask = stacked["time"].dt.date == day.date()
+        pred_df = stacked.loc[pred_mask].copy()
+        if pred_df.empty:
+            continue
+
+        X_pred = pred_df[feature_cols].fillna(0).values
+        predictions = model.predict(X_pred)
+
+        pred_df["prediction"] = predictions
+        pred_df["abs_prediction"] = np.abs(predictions)
+        pred_df = pred_df[pred_df["abs_prediction"] >= CONFIDENCE_THRESHOLD]
+
+        if len(pred_df) == 0:
+            continue
+
+        selected = pred_df.sort_values("abs_prediction", ascending=False).head(TOP_K)
+
+        for _, row in selected.iterrows():
+            direction = 1 if row["prediction"] > 0 else -1
+            entry_price = row["close"]
+            entry_time = row["time"]
+            confidence = row["abs_prediction"]
+
+            pair_data = stacked[stacked["pair"] == row["pair"]]
+            future_mask = pair_data["time"] > entry_time
+            future_prices = pair_data.loc[future_mask, "close"].head(HORIZON * 3).values
+
+            if len(future_prices) > 0:
+                raw_pnl = simulate_trade(entry_price, direction, future_prices)
+                leverage = get_dynamic_leverage(confidence)
+                position_size = 1.0 / TOP_K
+                final_pnl = raw_pnl * leverage * position_size
+
+                trades.append({
+                    "date": day,
+                    "pair": row["pair"],
+                    "direction": direction,
+                    "raw_pnl": raw_pnl,
+                    "leverage": leverage,
+                    "final_pnl": final_pnl,
+                    "confidence": confidence
+                })
+
+    trades_df = pd.DataFrame(trades)
+    trades_df["month"] = trades_df["date"].dt.to_period("M")
+
+    print(f"\n✓ Collected {len(trades_df)} trades")
+
+    # Monthly report
+    print("\n" + "="*80)
+    print("MONTHLY REPORT")
+    print("="*80)
+    print(f"{'Month':<12} {'Return':>10} {'Trades':>8} {'Wins':>6} {'Losses':>8} {'Win%':>8} {'Avg PnL':>10} {'Avg Lev':>9} {'Equity':>10}")
+    print("-"*80)
+
+    equity = 1.0
+    peak = 1.0
+    max_dd_overall = 0.0
+    monthly_rows = []
+
+    for month, group in trades_df.groupby("month"):
+        month_start_equity = equity
+
+        winning = group[group["final_pnl"] > 0]
+        losing = group[group["final_pnl"] <= 0]
+
+        for _, trade in group.iterrows():
+            equity *= (1 + trade["final_pnl"])
+            peak = max(peak, equity)
+            dd = (peak - equity) / peak
+            max_dd_overall = max(max_dd_overall, dd)
+
+        month_return = (equity / month_start_equity - 1) * 100
+        win_rate = len(winning) / len(group) * 100
+        avg_pnl = group["final_pnl"].mean() * 100
+        avg_lev = group["leverage"].mean()
+
+        monthly_rows.append({
+            "month": str(month),
+            "return": month_return,
+            "trades": len(group),
+            "wins": len(winning),
+            "losses": len(losing),
+            "win_rate": win_rate,
+            "avg_pnl": avg_pnl,
+            "avg_leverage": avg_lev,
+            "equity": equity
+        })
+
+        sign = "+" if month_return >= 0 else ""
+        print(f"{str(month):<12} {sign}{month_return:>9.2f}% {len(group):>8} {len(winning):>6} {len(losing):>8} {win_rate:>7.1f}% {avg_pnl:>+9.4f}% {avg_lev:>8.2f}x ${equity:>9.4f}")
+
+    # Totals
+    total_return = (equity - 1) * 100
+    total_trades = len(trades_df)
+    total_wins = len(trades_df[trades_df["final_pnl"] > 0])
+    total_win_rate = total_wins / total_trades * 100
+    num_months = len(monthly_rows)
+    avg_monthly = total_return / num_months
+
+    # Count positive/negative months
+    positive_months = sum(1 for r in monthly_rows if r["return"] > 0)
+    negative_months = sum(1 for r in monthly_rows if r["return"] <= 0)
+
+    print("-"*80)
+    print(f"{'TOTAL':<12} {total_return:>+9.2f}% {total_trades:>8} {total_wins:>6} {total_trades-total_wins:>8} {total_win_rate:>7.1f}%")
+    print(f"\n{'='*80}")
+    print("SUMMARY")
+    print(f"{'='*80}")
+    print(f"  Period: {monthly_rows[0]['month']} → {monthly_rows[-1]['month']} ({num_months} months)")
+    print(f"  Total Return: {total_return:+.2f}%")
+    print(f"  Average Monthly: {avg_monthly:+.2f}%")
+    print(f"  Max Drawdown: {max_dd_overall*100:.2f}%")
+    print(f"  Total Trades: {total_trades}")
+    print(f"  Win Rate: {total_win_rate:.1f}%")
+    print(f"  Positive Months: {positive_months}/{num_months} ({positive_months/num_months*100:.0f}%)")
+    print(f"  Negative Months: {negative_months}/{num_months}")
+    print(f"  Final Equity: ${equity:.4f}")
+    print(f"  Best Month: {max(monthly_rows, key=lambda x: x['return'])['month']} ({max(monthly_rows, key=lambda x: x['return'])['return']:+.2f}%)")
+    print(f"  Worst Month: {min(monthly_rows, key=lambda x: x['return'])['month']} ({min(monthly_rows, key=lambda x: x['return'])['return']:+.2f}%)")
+    print(f"{'='*80}")
 
 
 if __name__ == "__main__":

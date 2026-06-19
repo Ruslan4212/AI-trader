@@ -41,6 +41,10 @@ services:
       - redis
     env_file:
       - .env
+    volumes:
+      - ./backend:/app
+      - ./ml_training:/app/ml_training:ro
+      - ./backend/app/ml/saved_models:/app/backend/app/ml/saved_models:ro
     networks:
       - ai_quant_net
 
@@ -52,6 +56,9 @@ services:
       - "5174:5174"
     depends_on:
       - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
     networks:
       - ai_quant_net
 

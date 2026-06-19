@@ -1,33 +1,51 @@
 import { create } from 'zustand'
 import type { Quote, OHLCV, Order, PortfolioState, PortfolioMetrics, AIPrediction, MonthlyReport, StrategyStatus, StrategySignal } from '../types'
 
-interface AppState {
-  // Connection
-  wsConnected: boolean
+interface KlineUpdate {
+  symbol: string
+  interval: string
+  candle: {
+    time: number
+    open: number
+    high: number
+    low: number
+    close: number
+    volume: number
+    is_closed: boolean
+  }
+}
 
-  // Market data
+interface CandleTick {
+  symbol: string
+  interval: string
+  open_time: number
+  close_time: number
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: number
+}
+
+interface AppState {
+  wsConnected: boolean
   quotes: Record<string, Quote>
   selectedSymbol: string
   ohlcvData: Record<string, OHLCV[]>
-
-  // Trading
+  klineUpdates: Record<string, Record<string, KlineUpdate>>
+  candleTicks: Record<string, Record<string, CandleTick>>
   orders: Order[]
   activeOrders: Order[]
-
-  // Portfolio
   portfolio: PortfolioState
   portfolioMetrics: PortfolioMetrics | null
   equityCurve: { time: string; totalEquity: number }[]
-
-  // AI / Strategy
   aiPredictions: Record<string, AIPrediction>
   strategySignals: Record<string, StrategySignal>
   strategyStatus: StrategyStatus | null
-
-  // Reports
   monthlyReports: MonthlyReport[]
+  lastMLTrade: any
+  orderRefreshTick: number
 
-  // Actions
   connect: () => void
   disconnect: () => void
   setSelectedSymbol: (symbol: string) => void
@@ -42,13 +60,19 @@ interface AppState {
   setStrategyStatus: (status: StrategyStatus) => void
   setMonthlyReports: (reports: MonthlyReport[]) => void
   setWsConnected: (connected: boolean) => void
+  handleKlineUpdate: (update: KlineUpdate) => void
+  handleCandleTick: (tick: CandleTick) => void
 }
+
+let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null
 
 export const useStore = create<AppState>((set, get) => ({
   wsConnected: false,
   quotes: {},
-  selectedSymbol: 'SBER',
+  selectedSymbol: 'BTCUSDT',
   ohlcvData: {},
+  klineUpdates: {},
+  candleTicks: {},
   orders: [],
   activeOrders: [],
   portfolio: { totalEquity: 20000, cashBalance: 20000, openPnl: 0, initialCapital: 20000 },
@@ -58,15 +82,24 @@ export const useStore = create<AppState>((set, get) => ({
   strategySignals: {},
   strategyStatus: null,
   monthlyReports: [],
+  lastMLTrade: null,
+  orderRefreshTick: 0,
 
   connect: () => {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const host = window.location.hostname
-    const ws = new WebSocket(`${protocol}//${host}:8000/ws/market/SBER`)
+    const existing = (window as any).__ws
+    if (existing && (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)) return
+    if (existing) {
+      existing.onclose = null
+      existing.onerror = null
+      existing.onmessage = null
+      existing.close()
+    }
+
+    const hostname = window.location.hostname
+    const ws = new WebSocket(`ws://${hostname}:8000/ws/market/BTCUSDT`)
 
     ws.onopen = () => {
       set({ wsConnected: true })
-      console.log('WebSocket connected')
     }
 
     ws.onmessage = (event) => {
@@ -98,20 +131,54 @@ export const useStore = create<AppState>((set, get) => ({
         } else if (type === 'strategy_status') {
           set({ strategyStatus: msg.data })
         } else if (type === 'portfolio_update') {
-          set({ portfolio: msg.data })
+          const d = msg.data
+          set({
+            portfolio: {
+              totalEquity: d.total_equity ?? d.totalEquity,
+              cashBalance: d.cash_balance ?? d.cashBalance,
+              openPnl: d.open_pnl ?? d.openPnl,
+              initialCapital: d.initial_capital ?? d.initialCapital,
+              positions: (d.positions || []).map((p: any) => ({
+                symbol: p.symbol,
+                quantity: p.quantity,
+                avgEntry: p.avg_entry ?? p.avgEntry,
+                currentPrice: p.current_price ?? p.currentPrice,
+                pnl: p.pnl,
+                stopLoss: p.stop_loss ?? p.stopLoss,
+                takeProfit: p.take_profit ?? p.takeProfit,
+              })),
+            },
+            orderRefreshTick: get().orderRefreshTick + 1,
+          })
+        } else if (type === 'order_update') {
+          set({ orderRefreshTick: get().orderRefreshTick + 1 })
+        } else if (type === 'ml_trade') {
+          set({ lastMLTrade: msg.data, orderRefreshTick: get().orderRefreshTick + 1 })
+        } else if (type === 'kline_update') {
+          get().handleKlineUpdate(msg.data)
+        } else if (type === 'candle_tick') {
+          get().handleCandleTick(msg.data)
+        } else if (type === 'ping') {
+          ws.send('pong')
         }
-      } catch (e) {
-        console.error('WS parse error:', e)
-      }
+      } catch { /* ignore */ }
     }
 
     ws.onclose = () => {
       set({ wsConnected: false })
-      console.log('WebSocket disconnected')
+      if ((window as any).__ws === ws) {
+        (window as any).__ws = null
+      }
+      if (wsReconnectTimer) clearTimeout(wsReconnectTimer)
+      wsReconnectTimer = setTimeout(() => {
+        const w = (window as any).__ws
+        if (!w || w.readyState === WebSocket.CLOSED) {
+          get().connect()
+        }
+      }, 3000)
     }
 
-    ws.onerror = (err) => {
-      console.error('WebSocket error:', err)
+    ws.onerror = () => {
       set({ wsConnected: false })
     }
 
@@ -119,8 +186,20 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   disconnect: () => {
+    if (wsReconnectTimer) {
+      clearTimeout(wsReconnectTimer)
+      wsReconnectTimer = null
+    }
     const ws = (window as any).__ws
-    if (ws) ws.close()
+    if (ws) {
+      ws.onclose = null
+      ws.onerror = null
+      ws.onmessage = null
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.close()
+      }
+      (window as any).__ws = null
+    }
     set({ wsConnected: false })
   },
 
@@ -138,4 +217,32 @@ export const useStore = create<AppState>((set, get) => ({
   setStrategyStatus: (status) => set({ strategyStatus: status }),
   setMonthlyReports: (reports) => set({ monthlyReports: reports }),
   setWsConnected: (connected) => set({ wsConnected: connected }),
+
+  handleKlineUpdate: (update) => set((state) => {
+    const { symbol, interval, candle } = update
+    const currentUpdates = state.klineUpdates[symbol] || {}
+    return {
+      klineUpdates: {
+        ...state.klineUpdates,
+        [symbol]: {
+          ...currentUpdates,
+          [interval]: update,
+        },
+      },
+    }
+  }),
+
+  handleCandleTick: (tick) => set((state) => {
+    const { symbol, interval } = tick
+    const currentTicks = state.candleTicks[symbol] || {}
+    return {
+      candleTicks: {
+        ...state.candleTicks,
+        [symbol]: {
+          ...currentTicks,
+          [interval]: tick,
+        },
+      },
+    }
+  }),
 }))

@@ -6,10 +6,13 @@ from dataclasses import dataclass, field
 from enum import Enum
 import asyncio
 import json
+import logging
 from app.core.redis import get_redis
 from app.core.database import async_session_factory
 from app.models import Trade
 from sqlalchemy import text
+
+logger = logging.getLogger(__name__)
 
 class OrderSide(Enum):
     BUY = "buy"
@@ -28,8 +31,8 @@ class Order:
     symbol: str = ""
     side: OrderSide = OrderSide.BUY
     order_type: OrderType = OrderType.MARKET
-    quantity: int = 0
-    filled_quantity: int = 0
+    quantity: float = 0.0
+    filled_quantity: float = 0.0
     price: float = 0.0
     stop_price: float = 0.0
     trailing_activation: float = 0.0
@@ -40,7 +43,7 @@ class Order:
 @dataclass
 class Position:
     symbol: str = ""
-    quantity: int = 0
+    quantity: float = 0.0
     avg_entry: float = 0.0
     current_price: float = 0.0
     pnl: float = 0.0
@@ -68,9 +71,9 @@ class VirtualExchangeEngine:
         return self.cash + pos_value
 
     def _calculate_slippage(self, market_price: float, spread: float,
-                           order_size: int, avg_volume: int) -> float:
+                           order_size: float, avg_volume: int) -> float:
         liquidity_impact = (order_size / max(avg_volume, 1)) * spread * 2
-        size_impact = max(0, (order_size / 1000 - 1)) * 0.001
+        size_impact = max(0.0, (order_size / 1000 - 1)) * 0.001
         return market_price * (spread / 2 + liquidity_impact + size_impact)
 
     def _calculate_commission(self, price: float, quantity: int) -> float:
@@ -88,7 +91,7 @@ class VirtualExchangeEngine:
             total_value = self.equity
             order_value = market_price * order.quantity
             if order_value > total_value * self.max_position_pct:
-                max_qty = int((total_value * self.max_position_pct) / market_price)
+                max_qty = (total_value * self.max_position_pct) / market_price
                 if max_qty <= 0:
                     return {"success": False, "reason": "position_limit_exceeded"}
                 order.quantity = max_qty
@@ -104,7 +107,7 @@ class VirtualExchangeEngine:
         if order.side == OrderSide.BUY:
             total_cost = exec_price * order.quantity + commission
             if total_cost > self.cash:
-                affordable = int(self.cash / (exec_price + commission / order.quantity))
+                affordable = self.cash / (exec_price + commission / order.quantity)
                 if affordable <= 0:
                     return {"success": False, "reason": "insufficient_funds"}
                 order.quantity = affordable
@@ -124,15 +127,19 @@ class VirtualExchangeEngine:
                     avg_entry=exec_price,
                     current_price=exec_price
                 )
+            pnl = None
         else:
             if order.symbol not in self.positions or self.positions[order.symbol].quantity < order.quantity:
                 return {"success": False, "reason": "insufficient_shares"}
             pos = self.positions[order.symbol]
             pos.quantity -= order.quantity
             self.cash += exec_price * order.quantity - commission
+            sell_entry = pos.avg_entry
 
             if pos.quantity <= 0:
                 del self.positions[order.symbol]
+
+            pnl = round((exec_price - sell_entry) * order.quantity - commission, 2)
 
         trade_id = str(uuid.uuid4())
         self.trade_history.append({
@@ -144,6 +151,7 @@ class VirtualExchangeEngine:
             "price": exec_price,
             "commission": commission,
             "slippage": slippage,
+            "pnl": pnl,
             "opened_at": datetime.utcnow().isoformat(),
         })
 
@@ -157,6 +165,7 @@ class VirtualExchangeEngine:
             "quantity": order.quantity,
             "commission": commission,
             "slippage": slippage,
+            "pnl": pnl,
         }
 
     async def update_positions(self, market_prices: Dict[str, float]):
@@ -192,6 +201,79 @@ class VirtualExchangeEngine:
             "open_positions": len(self.positions),
             "total_trades": len(self.trade_history),
         }
+
+    async def execute_ml_signal(self, signal: Dict, current_price: float) -> Dict:
+        """
+        Execute a trade based on ML signal.
+        
+        Args:
+            signal: ML signal dict with 'symbol', 'signal', 'confidence', 'predicted_return'
+            current_price: Current market price
+            
+        Returns:
+            Execution result dict
+        """
+        from app.ml.ml_trading_service import ml_trading_service
+        
+        if not ml_trading_service.auto_trade_enabled:
+            return {"success": False, "reason": "auto_trade_disabled"}
+        
+        symbol = signal.get("symbol")
+        ml_signal = signal.get("signal", "HOLD")
+        confidence = signal.get("confidence", 0) / 100.0
+        
+        if ml_signal == "HOLD" or confidence < ml_trading_service.min_confidence:
+            return {"success": False, "reason": "signal_below_threshold"}
+        
+        # Calculate position size based on confidence and risk
+        base_position_pct = 0.10  # 10% of equity per trade
+        position_pct = base_position_pct * (confidence / ml_trading_service.min_confidence)
+        position_pct = min(position_pct, self.max_position_pct)
+        
+        # Calculate quantity
+        position_value = self.equity * position_pct
+        quantity = position_value / current_price
+        
+        if quantity <= 0:
+            return {"success": False, "reason": "position_too_small"}
+        
+        # Determine order side
+        side = OrderSide.BUY if ml_signal == "BUY" else OrderSide.SELL
+        
+        # Check if we need to close opposite position first
+        if symbol in self.positions:
+            pos = self.positions[symbol]
+            if side == OrderSide.SELL and pos.quantity > 0:
+                # Close long position
+                close_order = Order(
+                    symbol=symbol,
+                    side=OrderSide.SELL,
+                    order_type=OrderType.MARKET,
+                    quantity=pos.quantity,
+                )
+                close_result = await self.execute_order(close_order, current_price)
+                logger.info(f"ML auto-trade: closed long {symbol}, result={close_result}")
+            elif side == OrderSide.BUY and pos.quantity < 0:
+                # Close short position (if shorting supported)
+                pass
+        
+        # Open new position
+        order = Order(
+            symbol=symbol,
+            side=side,
+            order_type=OrderType.MARKET,
+            quantity=quantity,
+        )
+        
+        result = await self.execute_order(order, current_price)
+        
+        if result["success"]:
+            logger.info(
+                f"ML auto-trade: {side.value} {quantity} {symbol} @ {current_price:.2f}, "
+                f"confidence={confidence:.2f}, predicted_return={signal.get('predicted_return', 0):+.3f}%"
+            )
+        
+        return result
 
 engine: VirtualExchangeEngine = None
 

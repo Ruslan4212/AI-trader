@@ -1,6 +1,10 @@
 import { useStore } from '../../store/useStore'
 
-const SYMBOLS = ['SBER', 'GAZP', 'LKOH', 'YNDX', 'ROSN', 'TATN', 'NVTK', 'MGNT', 'MOEX', 'VTBR']
+const CRYPTO_SYMBOLS = [
+  'BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT',
+  'ADAUSDT', 'APTUSDT', 'ARBUSDT', 'ATOMUSDT', 'AVAXUSDT',
+  'DOTUSDT', 'FILUSDT', 'ICPUSDT', 'LINKUSDT', 'OPUSDT', 'UNIUSDT',
+]
 
 export function Watchlist() {
   const { quotes, selectedSymbol, setSelectedSymbol } = useStore()
@@ -17,7 +21,7 @@ export function Watchlist() {
           </tr>
         </thead>
         <tbody>
-          {SYMBOLS.map((symbol) => {
+          {CRYPTO_SYMBOLS.map((symbol) => {
             const quote = quotes?.[symbol]
             const isSelected = symbol === selectedSymbol
             return (
@@ -27,30 +31,33 @@ export function Watchlist() {
                 style={{
                   cursor: 'pointer',
                   background: isSelected ? 'var(--bg-tertiary)' : 'transparent',
+                  transition: 'background 0.15s',
                 }}
               >
-                <td style={{ fontWeight: isSelected ? 700 : 400 }}>{symbol}</td>
-                <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
-                  {quote ? quote.last.toFixed(2) : '—'}
+                <td style={{ fontWeight: isSelected ? 700 : 400 }}>
+                  <span style={{
+                    color: isSelected ? 'var(--accent-blue)' : 'var(--text-primary)',
+                  }}>
+                    {symbol.replace('USDT', '')}
+                  </span>
+                </td>
+                <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
+                  ${quote ? quote.last.toFixed(quote.last < 1 ? 4 : quote.last < 100 ? 2 : 1) : '—'}
                 </td>
                 <td
                   style={{
                     textAlign: 'right',
+                    fontSize: 11,
                     color: quote && quote.change >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
                   }}
                 >
-                  {quote ? (quote.change >= 0 ? '+' : '') + quote.change.toFixed(2) : '—'}
+                  {quote ? (quote.change >= 0 ? '+' : '') + quote.change.toFixed(2) + '%' : '—'}
                 </td>
               </tr>
             )
           })}
         </tbody>
       </table>
-      <style>{`
-        .table tbody tr:hover {
-          background: var(--bg-tertiary);
-        }
-      `}</style>
     </div>
   )
 }

@@ -18,7 +18,7 @@ class ConnectionManager:
             self.active_connections[channel].append(websocket)
 
     def disconnect(self, websocket: WebSocket, channel: str):
-        if channel in self.active_connections:
+        if channel in self.active_connections and websocket in self.active_connections[channel]:
             self.active_connections[channel].remove(websocket)
 
     async def broadcast(self, channel: str, message: dict):
@@ -31,6 +31,7 @@ class ConnectionManager:
             except Exception:
                 dead.append(conn)
         for conn in dead:
-            self.active_connections[channel].remove(conn)
+            if conn in self.active_connections[channel]:
+                self.active_connections[channel].remove(conn)
 
 manager = ConnectionManager()
