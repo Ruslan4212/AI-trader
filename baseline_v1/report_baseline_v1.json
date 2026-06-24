@@ -1,0 +1,285 @@
+{
+  "date": "2026-06-23T10:27:10.137119",
+  "symbols_tested": 130,
+  "total_trades": 54,
+  "total_return_pct": 1404.05,
+  "win_rate": 68.5,
+  "profit_factor": 7.27,
+  "max_drawdown_pct": -12.39,
+  "commission_pct": 0.0005,
+  "slippage_pct": 0.001,
+  "monthly": {
+    "2024-01": {
+      "trades": 3,
+      "return_pct": -2.49,
+      "win_rate": 33.3
+    },
+    "2024-04": {
+      "trades": 3,
+      "return_pct": 75.61,
+      "win_rate": 100.0
+    },
+    "2024-07": {
+      "trades": 1,
+      "return_pct": 2.54,
+      "win_rate": 100.0
+    },
+    "2024-08": {
+      "trades": 4,
+      "return_pct": 52.26,
+      "win_rate": 50.0
+    },
+    "2024-10": {
+      "trades": 1,
+      "return_pct": 12.5,
+      "win_rate": 100.0
+    },
+    "2024-11": {
+      "trades": 5,
+      "return_pct": 19.36,
+      "win_rate": 60.0
+    },
+    "2024-12": {
+      "trades": 2,
+      "return_pct": 19.81,
+      "win_rate": 100.0
+    },
+    "2025-02": {
+      "trades": 4,
+      "return_pct": 14.14,
+      "win_rate": 100.0
+    },
+    "2025-04": {
+      "trades": 3,
+      "return_pct": -12.39,
+      "win_rate": 0.0
+    },
+    "2025-05": {
+      "trades": 1,
+      "return_pct": 2.64,
+      "win_rate": 100.0
+    },
+    "2025-06": {
+      "trades": 4,
+      "return_pct": 9.62,
+      "win_rate": 50.0
+    },
+    "2025-07": {
+      "trades": 2,
+      "return_pct": 22.37,
+      "win_rate": 100.0
+    },
+    "2025-08": {
+      "trades": 2,
+      "return_pct": 7.79,
+      "win_rate": 100.0
+    },
+    "2025-09": {
+      "trades": 3,
+      "return_pct": 8.5,
+      "win_rate": 100.0
+    },
+    "2025-10": {
+      "trades": 3,
+      "return_pct": -11.43,
+      "win_rate": 0.0
+    },
+    "2025-11": {
+      "trades": 1,
+      "return_pct": 1.23,
+      "win_rate": 100.0
+    },
+    "2025-12": {
+      "trades": 1,
+      "return_pct": 7.21,
+      "win_rate": 100.0
+    },
+    "2026-02": {
+      "trades": 1,
+      "return_pct": -1.8,
+      "win_rate": 0.0
+    },
+    "2026-03": {
+      "trades": 1,
+      "return_pct": 55.35,
+      "win_rate": 100.0
+    },
+    "2026-04": {
+      "trades": 6,
+      "return_pct": 40.58,
+      "win_rate": 83.3
+    },
+    "2026-05": {
+      "trades": 3,
+      "return_pct": 5.34,
+      "win_rate": 66.7
+    }
+  },
+  "symbols": {
+    "APTK": {
+      "trades": 1,
+      "return_pct": -3.97,
+      "win_rate": 0.0
+    },
+    "CNYRUB_1h": {
+      "trades": 1,
+      "return_pct": -2.43,
+      "win_rate": 0.0
+    },
+    "CNYRUB_FX_1h": {
+      "trades": 1,
+      "return_pct": -2.43,
+      "win_rate": 0.0
+    },
+    "CNYRUB_fut_1h": {
+      "trades": 1,
+      "return_pct": 0.97,
+      "win_rate": 100.0
+    },
+    "DZRD": {
+      "trades": 1,
+      "return_pct": 2.64,
+      "win_rate": 100.0
+    },
+    "GTRK": {
+      "trades": 1,
+      "return_pct": 2.7,
+      "win_rate": 100.0
+    },
+    "JNOS": {
+      "trades": 1,
+      "return_pct": 7.19,
+      "win_rate": 100.0
+    },
+    "JNOSP": {
+      "trades": 1,
+      "return_pct": 7.19,
+      "win_rate": 100.0
+    },
+    "MFGS": {
+      "trades": 2,
+      "return_pct": 14.92,
+      "win_rate": 100.0
+    },
+    "MFGSP": {
+      "trades": 1,
+      "return_pct": 8.44,
+      "win_rate": 100.0
+    },
+    "MGTS": {
+      "trades": 2,
+      "return_pct": -0.52,
+      "win_rate": 50.0
+    },
+    "MISBP": {
+      "trades": 2,
+      "return_pct": 16.44,
+      "win_rate": 50.0
+    },
+    "PRFN": {
+      "trades": 1,
+      "return_pct": 48.14,
+      "win_rate": 100.0
+    },
+    "RBCM": {
+      "trades": 3,
+      "return_pct": 23.16,
+      "win_rate": 100.0
+    },
+    "RNFT": {
+      "trades": 1,
+      "return_pct": 7.19,
+      "win_rate": 100.0
+    },
+    "ROLO": {
+      "trades": 1,
+      "return_pct": 1.93,
+      "win_rate": 100.0
+    },
+    "RTSB": {
+      "trades": 1,
+      "return_pct": -4.8,
+      "win_rate": 0.0
+    },
+    "RTSBP": {
+      "trades": 1,
+      "return_pct": 14.12,
+      "win_rate": 100.0
+    },
+    "RUAL": {
+      "trades": 1,
+      "return_pct": -4.03,
+      "win_rate": 0.0
+    },
+    "SARE": {
+      "trades": 3,
+      "return_pct": 7.67,
+      "win_rate": 66.7
+    },
+    "SAREP": {
+      "trades": 2,
+      "return_pct": 4.59,
+      "win_rate": 50.0
+    },
+    "SOFL": {
+      "trades": 1,
+      "return_pct": -3.95,
+      "win_rate": 0.0
+    },
+    "SVETP": {
+      "trades": 2,
+      "return_pct": 20.59,
+      "win_rate": 100.0
+    },
+    "TASB": {
+      "trades": 1,
+      "return_pct": 10.89,
+      "win_rate": 100.0
+    },
+    "TASBP": {
+      "trades": 2,
+      "return_pct": 57.26,
+      "win_rate": 100.0
+    },
+    "TGKB": {
+      "trades": 1,
+      "return_pct": 1.72,
+      "win_rate": 100.0
+    },
+    "TGKBP": {
+      "trades": 3,
+      "return_pct": 63.47,
+      "win_rate": 100.0
+    },
+    "TGKN": {
+      "trades": 1,
+      "return_pct": 8.11,
+      "win_rate": 100.0
+    },
+    "TORS": {
+      "trades": 3,
+      "return_pct": 4.78,
+      "win_rate": 66.7
+    },
+    "TRYRUB_1h": {
+      "trades": 5,
+      "return_pct": -8.14,
+      "win_rate": 0.0
+    },
+    "VGSB": {
+      "trades": 1,
+      "return_pct": 5.23,
+      "win_rate": 100.0
+    },
+    "VGSBP": {
+      "trades": 1,
+      "return_pct": 10.03,
+      "win_rate": 100.0
+    },
+    "VJGZP": {
+      "trades": 4,
+      "return_pct": -1.59,
+      "win_rate": 75.0
+    }
+  }
+}

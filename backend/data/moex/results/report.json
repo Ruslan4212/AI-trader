@@ -1,0 +1,15 @@
+{
+  "date": "2026-06-21T11:43:16.159474",
+  "instruments_tested": 116,
+  "total_trades": 89537,
+  "avg_win_rate": 48.2,
+  "avg_return": 522567.53,
+  "median_return": -9.56,
+  "positive_instruments": 55,
+  "avg_profit_factor": 2.88,
+  "avg_max_dd": 86.4,
+  "best_symbol": "PLZL",
+  "best_return": 49629600.4,
+  "worst_symbol": "KMAZ",
+  "worst_return": -134160.58
+}

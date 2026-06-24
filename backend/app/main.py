@@ -21,6 +21,13 @@ from app.trading.strategy_service import strategy_service
 from app.market_data.binance_client import binance_client, candle_manager, CRYPTO_SYMBOLS, BinanceKline
 from app.ml.ml_trading_service import ml_trading_service
 from app.ml.production_strategy import strategy as universal_strategy
+from app.ml.smc_trading_service import SMCService
+from app.ml.train_smc_poi import run_retrain
+
+# ─── Daily retrain state ───────────────────────────────────────────
+_retrain_lock = asyncio.Lock()
+_last_retrain_time: datetime | None = None
+_last_retrain_result: dict = {}
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -75,6 +82,8 @@ async def lifespan(app: FastAPI):
     await binance_client.start()
     asyncio.create_task(market_simulator())
     asyncio.create_task(universal_strategy_loop())
+    asyncio.create_task(smc_strategy_loop())
+    asyncio.create_task(daily_retrain_loop())
     yield
     await binance_client.stop()
     await close_db()
@@ -104,6 +113,17 @@ async def handle_kline_update(kline: BinanceKline):
                 bars = list(universal_strategy.feature_engine.bars.get(sym, []))
                 if len(bars) % 3 == 0:
                     universal_strategy.resample_to_15min()
+
+            # Feed 5m closed klines to SMC (resampled to 1h internally)
+            smc_service.update_kline(
+                symbol=sym.upper(),
+                time=datetime.fromtimestamp(kline.open_time / 1000, tz=timezone.utc),
+                open_=kline.open,
+                high=kline.high,
+                low=kline.low,
+                close=kline.close,
+                volume=kline.volume,
+            )
         
         candle_data = {
             "time": kline.open_time,
@@ -389,6 +409,73 @@ async def universal_strategy_loop():
         except Exception as e:
             logger.error(f"Universal strategy loop error: {e}")
             await asyncio.sleep(300)
+
+
+# --- SMC Strategy Integration ---
+smc_service = SMCService()
+
+async def smc_strategy_loop():
+    """Background loop: generate SMC POI signals every hour."""
+    await asyncio.sleep(60)
+    logger.info("SMC strategy loop started (signal every 1h)")
+
+    KLINE_5M = 0
+    while True:
+        try:
+            best = smc_service.get_best_signal()
+            if best:
+                await manager.broadcast("ml_signal", {
+                    "type": "smc_signal",
+                    "data": {
+                        "symbol": best.symbol.upper(),
+                        "direction": "LONG" if best.direction == 1 else "SHORT",
+                        "confidence": round(best.confidence * 100, 1),
+                        "entry_price": round(best.entry_price, 2),
+                        "sl_adaptive": round(best.sl_adaptive, 2),
+                        "model": best.model_version,
+                        "timestamp": best.timestamp.isoformat(),
+                    }
+                })
+            await asyncio.sleep(3600)  # 1 hour
+        except Exception as e:
+            logger.error(f"SMC strategy loop error: {e}")
+            await asyncio.sleep(300)
+
+
+# ─── Daily Retrain Loop ────────────────────────────────────────────
+
+async def daily_retrain_loop():
+    """Retrain SMC model every 24 hours in a background thread."""
+    global _last_retrain_time, _last_retrain_result
+    await asyncio.sleep(120)  # wait for startup
+    logger.info("Daily retrain loop started (every 24h)")
+
+    while True:
+        try:
+            async with _retrain_lock:
+                logger.info("[RETRAIN] Starting daily SMC model retrain...")
+                loop = asyncio.get_running_loop()
+                result = await loop.run_in_executor(None, run_retrain)
+                _last_retrain_time = datetime.now()
+                _last_retrain_result = result
+                if result.get('success'):
+                    logger.info(f"[RETRAIN] Success: {result.get('version')}")
+                else:
+                    logger.error(f"[RETRAIN] Failed: {result.get('error')}")
+            await asyncio.sleep(86400)  # 24 hours
+        except Exception as e:
+            logger.error(f"[RETRAIN] Loop error: {e}")
+            await asyncio.sleep(3600)
+
+
+@app.get("/api/v1/ml/smc/retrain/status")
+async def get_retrain_status():
+    """Show when model was last retrained and the result."""
+    return {
+        "last_retrain": _last_retrain_time.isoformat() if _last_retrain_time else None,
+        "last_result": _last_retrain_result,
+        "is_running": _retrain_lock.locked(),
+    }
 
 
 if __name__ == "__main__":
