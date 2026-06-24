@@ -1,9 +1,9 @@
 import { useStore } from '../../store/useStore'
 
+// Assets actively traded by the baseline v1 SMC model (crypto subset).
 const CRYPTO_SYMBOLS = [
-  'BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT',
-  'ADAUSDT', 'APTUSDT', 'ARBUSDT', 'ATOMUSDT', 'AVAXUSDT',
-  'DOTUSDT', 'FILUSDT', 'ICPUSDT', 'LINKUSDT', 'OPUSDT', 'UNIUSDT',
+  'ADAUSDT', 'ATOMUSDT', 'DOGEUSDT', 'DOTUSDT',
+  'ICPUSDT', 'OPUSDT', 'TRXUSDT', 'XRPUSDT',
 ]
 
 export function Watchlist() {

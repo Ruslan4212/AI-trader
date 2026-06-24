@@ -13,3 +13,7 @@ mlruns/
 .DS_Store
 .venv/
 venv/
+backend/data/moex/test_data/
+backend/data/moex/results/old_models/
+backend/data/moex/*_15m.parquet
+backend/data/moex/*_30m.parquet

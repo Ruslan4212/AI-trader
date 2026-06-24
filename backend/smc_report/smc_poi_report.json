@@ -1,1010 +1,435 @@
 {
-  "date": "2026-06-24T06:56:47.301090",
-  "symbols_tested": 170,
-  "total_trades": 3789,
-  "total_return_pct": 8927887115792680.0,
-  "win_rate": 51.7,
-  "profit_factor": 1.82,
-  "max_drawdown_pct": -99.42,
+  "date": "2026-06-24T07:48:16.937142",
+  "symbols_tested": 210,
+  "total_trades": 81,
+  "total_return_pct": 923.07,
+  "win_rate": 50.6,
+  "profit_factor": 3.79,
+  "max_drawdown_pct": -22.22,
   "commission_pct": 0.0005,
   "slippage_pct": 0.001,
   "monthly": {
-    "2023-01": {
-      "trades": 81,
-      "return_pct": -12.87,
-      "win_rate": 49.4
-    },
     "2023-02": {
-      "trades": 84,
-      "return_pct": -52.82,
-      "win_rate": 31.0
-    },
-    "2023-03": {
-      "trades": 93,
-      "return_pct": -40.3,
-      "win_rate": 33.3
+      "trades": 2,
+      "return_pct": 2.11,
+      "win_rate": 50.0
     },
     "2023-04": {
-      "trades": 90,
-      "return_pct": -49.72,
-      "win_rate": 42.2
-    },
-    "2023-05": {
-      "trades": 93,
-      "return_pct": -38.23,
-      "win_rate": 34.4
+      "trades": 1,
+      "return_pct": -1.8,
+      "win_rate": 0.0
     },
     "2023-06": {
-      "trades": 90,
-      "return_pct": 92.62,
-      "win_rate": 46.7
+      "trades": 1,
+      "return_pct": -2.71,
+      "win_rate": 0.0
     },
     "2023-07": {
-      "trades": 93,
-      "return_pct": -15.07,
-      "win_rate": 44.1
-    },
-    "2023-08": {
-      "trades": 93,
-      "return_pct": -2.7,
-      "win_rate": 38.7
-    },
-    "2023-09": {
-      "trades": 90,
-      "return_pct": -56.27,
-      "win_rate": 25.6
-    },
-    "2023-10": {
-      "trades": 93,
-      "return_pct": -70.02,
-      "win_rate": 22.6
-    },
-    "2023-11": {
-      "trades": 90,
-      "return_pct": -34.06,
-      "win_rate": 38.9
+      "trades": 2,
+      "return_pct": -5.63,
+      "win_rate": 0.0
     },
     "2023-12": {
-      "trades": 93,
-      "return_pct": 26.45,
-      "win_rate": 47.3
+      "trades": 2,
+      "return_pct": -5.95,
+      "win_rate": 0.0
     },
     "2024-01": {
-      "trades": 93,
-      "return_pct": 96.19,
-      "win_rate": 52.7
-    },
-    "2024-02": {
-      "trades": 87,
-      "return_pct": 431.41,
-      "win_rate": 66.7
-    },
-    "2024-03": {
-      "trades": 93,
-      "return_pct": 15.95,
-      "win_rate": 52.7
+      "trades": 5,
+      "return_pct": -7.33,
+      "win_rate": 20.0
     },
     "2024-04": {
-      "trades": 90,
-      "return_pct": 160.01,
-      "win_rate": 53.3
+      "trades": 3,
+      "return_pct": 75.61,
+      "win_rate": 100.0
     },
     "2024-05": {
-      "trades": 93,
-      "return_pct": 92.63,
-      "win_rate": 46.2
+      "trades": 1,
+      "return_pct": -4.09,
+      "win_rate": 0.0
     },
     "2024-06": {
-      "trades": 90,
-      "return_pct": 106.73,
-      "win_rate": 48.9
+      "trades": 1,
+      "return_pct": -2.56,
+      "win_rate": 0.0
     },
     "2024-07": {
-      "trades": 93,
-      "return_pct": 173.89,
-      "win_rate": 62.4
+      "trades": 1,
+      "return_pct": 2.54,
+      "win_rate": 100.0
     },
     "2024-08": {
-      "trades": 93,
-      "return_pct": 481.92,
-      "win_rate": 58.1
+      "trades": 5,
+      "return_pct": 50.25,
+      "win_rate": 40.0
     },
     "2024-09": {
-      "trades": 90,
-      "return_pct": 96.03,
-      "win_rate": 51.1
+      "trades": 1,
+      "return_pct": -3.09,
+      "win_rate": 0.0
     },
     "2024-10": {
-      "trades": 93,
-      "return_pct": 143.44,
-      "win_rate": 50.5
+      "trades": 4,
+      "return_pct": 15.41,
+      "win_rate": 50.0
     },
     "2024-11": {
-      "trades": 90,
-      "return_pct": 605.7,
-      "win_rate": 68.9
+      "trades": 6,
+      "return_pct": 19.84,
+      "win_rate": 66.7
     },
     "2024-12": {
-      "trades": 93,
-      "return_pct": 694.24,
-      "win_rate": 63.4
+      "trades": 4,
+      "return_pct": 18.33,
+      "win_rate": 50.0
     },
     "2025-01": {
-      "trades": 93,
-      "return_pct": 270.17,
-      "win_rate": 59.1
+      "trades": 1,
+      "return_pct": 0.72,
+      "win_rate": 100.0
     },
     "2025-02": {
-      "trades": 84,
-      "return_pct": 249.48,
-      "win_rate": 60.7
+      "trades": 4,
+      "return_pct": 14.14,
+      "win_rate": 100.0
     },
     "2025-03": {
-      "trades": 93,
-      "return_pct": 181.19,
-      "win_rate": 60.2
+      "trades": 1,
+      "return_pct": -1.58,
+      "win_rate": 0.0
     },
     "2025-04": {
-      "trades": 90,
-      "return_pct": 366.64,
-      "win_rate": 63.3
+      "trades": 3,
+      "return_pct": -12.39,
+      "win_rate": 0.0
     },
     "2025-05": {
-      "trades": 93,
-      "return_pct": 249.22,
-      "win_rate": 61.3
+      "trades": 1,
+      "return_pct": 2.64,
+      "win_rate": 100.0
     },
     "2025-06": {
-      "trades": 90,
-      "return_pct": 143.66,
-      "win_rate": 54.4
+      "trades": 4,
+      "return_pct": 9.62,
+      "win_rate": 50.0
     },
     "2025-07": {
-      "trades": 93,
-      "return_pct": 1205.16,
-      "win_rate": 63.4
+      "trades": 3,
+      "return_pct": 20.79,
+      "win_rate": 66.7
     },
     "2025-08": {
-      "trades": 93,
-      "return_pct": 361.27,
-      "win_rate": 60.2
+      "trades": 2,
+      "return_pct": 7.79,
+      "win_rate": 100.0
     },
     "2025-09": {
-      "trades": 90,
-      "return_pct": 298.39,
-      "win_rate": 58.9
+      "trades": 3,
+      "return_pct": 8.5,
+      "win_rate": 100.0
     },
     "2025-10": {
-      "trades": 93,
-      "return_pct": 1223.72,
-      "win_rate": 69.9
+      "trades": 3,
+      "return_pct": -11.43,
+      "win_rate": 0.0
     },
     "2025-11": {
-      "trades": 90,
-      "return_pct": 196.41,
-      "win_rate": 64.4
+      "trades": 1,
+      "return_pct": 1.23,
+      "win_rate": 100.0
     },
     "2025-12": {
-      "trades": 93,
-      "return_pct": 187.02,
-      "win_rate": 47.3
-    },
-    "2026-01": {
-      "trades": 93,
-      "return_pct": 160.57,
-      "win_rate": 59.1
+      "trades": 1,
+      "return_pct": 7.21,
+      "win_rate": 100.0
     },
     "2026-02": {
-      "trades": 84,
-      "return_pct": 235.13,
-      "win_rate": 53.6
+      "trades": 3,
+      "return_pct": -5.42,
+      "win_rate": 0.0
     },
     "2026-03": {
-      "trades": 93,
-      "return_pct": 180.72,
-      "win_rate": 53.8
+      "trades": 2,
+      "return_pct": 53.25,
+      "win_rate": 50.0
     },
     "2026-04": {
-      "trades": 90,
-      "return_pct": 652.4,
-      "win_rate": 64.4
+      "trades": 6,
+      "return_pct": 40.58,
+      "win_rate": 83.3
     },
     "2026-05": {
-      "trades": 93,
-      "return_pct": 25.0,
-      "win_rate": 45.2
+      "trades": 3,
+      "return_pct": 5.34,
+      "win_rate": 66.7
     },
     "2026-06": {
-      "trades": 60,
-      "return_pct": 40.3,
-      "win_rate": 40.0
+      "trades": 1,
+      "return_pct": -2.19,
+      "win_rate": 0.0
     }
   },
   "symbols": {
-    "ADAUSDT": {
-      "trades": 18,
-      "return_pct": 21.15,
-      "win_rate": 44.4
+    "ADAUSDT_15m": {
+      "trades": 2,
+      "return_pct": -4.06,
+      "win_rate": 0.0
     },
     "ADAUSDT_1h": {
-      "trades": 45,
-      "return_pct": 10.38,
-      "win_rate": 44.4
-    },
-    "AFKS": {
-      "trades": 2,
-      "return_pct": -6.79,
-      "win_rate": 0.0
-    },
-    "AFLT": {
-      "trades": 6,
-      "return_pct": -6.26,
-      "win_rate": 50.0
-    },
-    "AKPP": {
       "trades": 1,
-      "return_pct": -3.4,
-      "win_rate": 0.0
-    },
-    "ALRS": {
-      "trades": 1,
-      "return_pct": -3.37,
+      "return_pct": -1.35,
       "win_rate": 0.0
     },
     "APTK": {
-      "trades": 7,
-      "return_pct": 13.86,
-      "win_rate": 71.4
+      "trades": 1,
+      "return_pct": -3.97,
+      "win_rate": 0.0
     },
-    "APTUSDT": {
-      "trades": 82,
-      "return_pct": -25.56,
-      "win_rate": 46.3
-    },
-    "APTUSDT_1h": {
-      "trades": 148,
-      "return_pct": -53.21,
-      "win_rate": 45.3
-    },
-    "ARBUSDT": {
-      "trades": 45,
-      "return_pct": -3.06,
-      "win_rate": 42.2
-    },
-    "ARBUSDT_1h": {
-      "trades": 73,
-      "return_pct": -18.8,
-      "win_rate": 35.6
-    },
-    "ASSB": {
-      "trades": 23,
-      "return_pct": 58.54,
-      "win_rate": 56.5
-    },
-    "ASTR": {
-      "trades": 3,
-      "return_pct": 6.69,
-      "win_rate": 100.0
-    },
-    "ATOMUSDT": {
-      "trades": 25,
-      "return_pct": 2.72,
-      "win_rate": 44.0
-    },
-    "ATOMUSDT_1h": {
-      "trades": 49,
-      "return_pct": -3.59,
-      "win_rate": 40.8
-    },
-    "AVAXUSDT": {
-      "trades": 37,
-      "return_pct": 0.42,
-      "win_rate": 43.2
-    },
-    "AVAXUSDT_1h": {
-      "trades": 71,
-      "return_pct": 20.78,
-      "win_rate": 45.1
-    },
-    "BLNG": {
-      "trades": 6,
-      "return_pct": 2.86,
-      "win_rate": 66.7
-    },
-    "BNBUSDT": {
-      "trades": 6,
-      "return_pct": -7.91,
-      "win_rate": 33.3
-    },
-    "BNBUSDT_1h": {
-      "trades": 14,
-      "return_pct": -23.91,
-      "win_rate": 21.4
-    },
-    "BTCUSDT": {
+    "APTUSDT_15m": {
       "trades": 2,
-      "return_pct": 1.21,
+      "return_pct": -3.05,
+      "win_rate": 0.0
+    },
+    "APTUSDT_30m": {
+      "trades": 1,
+      "return_pct": -4.09,
+      "win_rate": 0.0
+    },
+    "ARBUSDT_15m": {
+      "trades": 2,
+      "return_pct": -0.93,
       "win_rate": 50.0
     },
-    "BTCUSDT_1h": {
-      "trades": 5,
-      "return_pct": 9.06,
-      "win_rate": 60.0
+    "ARBUSDT_30m": {
+      "trades": 1,
+      "return_pct": -3.09,
+      "win_rate": 0.0
     },
-    "CARM": {
-      "trades": 5,
-      "return_pct": 9.98,
-      "win_rate": 80.0
+    "ATOMUSDT_15m": {
+      "trades": 4,
+      "return_pct": -7.47,
+      "win_rate": 0.0
     },
-    "CBOM": {
+    "ATOMUSDT_1h": {
+      "trades": 1,
+      "return_pct": -1.8,
+      "win_rate": 0.0
+    },
+    "BTCUSDT_15m": {
       "trades": 2,
-      "return_pct": 3.72,
-      "win_rate": 100.0
-    },
-    "CHGZ": {
-      "trades": 30,
-      "return_pct": 370.4,
-      "win_rate": 83.3
+      "return_pct": -1.94,
+      "win_rate": 0.0
     },
     "CNYRUB_1h": {
-      "trades": 2,
-      "return_pct": -5.37,
+      "trades": 1,
+      "return_pct": -2.43,
+      "win_rate": 0.0
+    },
+    "CNYRUB_FX_1h": {
+      "trades": 1,
+      "return_pct": -2.43,
       "win_rate": 0.0
     },
     "CNYRUB_fut_1h": {
-      "trades": 18,
-      "return_pct": 108.07,
-      "win_rate": 88.9
+      "trades": 1,
+      "return_pct": 0.97,
+      "win_rate": 100.0
     },
-    "DELI": {
-      "trades": 10,
-      "return_pct": -15.58,
-      "win_rate": 30.0
-    },
-    "DOGEUSDT": {
-      "trades": 29,
-      "return_pct": -20.57,
-      "win_rate": 41.4
+    "DOGEUSDT_15m": {
+      "trades": 2,
+      "return_pct": -4.21,
+      "win_rate": 0.0
     },
     "DOGEUSDT_1h": {
-      "trades": 54,
-      "return_pct": -34.06,
-      "win_rate": 38.9
+      "trades": 1,
+      "return_pct": 6.49,
+      "win_rate": 100.0
     },
-    "DOTUSDT": {
-      "trades": 13,
-      "return_pct": -3.19,
-      "win_rate": 53.8
+    "DOGEUSDT_30m": {
+      "trades": 1,
+      "return_pct": 0.72,
+      "win_rate": 100.0
+    },
+    "DOTUSDT_15m": {
+      "trades": 1,
+      "return_pct": -2.19,
+      "win_rate": 0.0
     },
     "DOTUSDT_1h": {
-      "trades": 40,
-      "return_pct": -2.93,
-      "win_rate": 40.0
+      "trades": 1,
+      "return_pct": -4.25,
+      "win_rate": 0.0
     },
     "DZRD": {
-      "trades": 35,
-      "return_pct": 154.72,
-      "win_rate": 74.3
-    },
-    "ELMT": {
-      "trades": 4,
-      "return_pct": 17.66,
-      "win_rate": 75.0
-    },
-    "ENPG": {
-      "trades": 2,
-      "return_pct": -7.07,
-      "win_rate": 0.0
-    },
-    "ETHUSDT": {
-      "trades": 5,
-      "return_pct": -5.71,
-      "win_rate": 0.0
-    },
-    "ETHUSDT_1h": {
-      "trades": 6,
-      "return_pct": -4.62,
-      "win_rate": 16.7
-    },
-    "ETLN": {
-      "trades": 5,
-      "return_pct": 11.41,
-      "win_rate": 80.0
-    },
-    "EURRUB_fut_1h": {
-      "trades": 13,
-      "return_pct": 6.4,
-      "win_rate": 61.5
-    },
-    "EURRUB_mini_fut_1h": {
-      "trades": 4,
-      "return_pct": 4.69,
-      "win_rate": 50.0
-    },
-    "EUTR": {
-      "trades": 6,
-      "return_pct": 6.46,
-      "win_rate": 50.0
-    },
-    "EVRZ": {
-      "trades": 3,
-      "return_pct": -3.17,
-      "win_rate": 33.3
-    },
-    "FEES": {
       "trades": 1,
-      "return_pct": -1.82,
-      "win_rate": 0.0
-    },
-    "FESH": {
-      "trades": 2,
-      "return_pct": -2.84,
-      "win_rate": 50.0
-    },
-    "FILUSDT": {
-      "trades": 47,
-      "return_pct": -35.56,
-      "win_rate": 36.2
-    },
-    "FILUSDT_1h": {
-      "trades": 100,
-      "return_pct": -61.2,
-      "win_rate": 33.0
-    },
-    "FLOT": {
-      "trades": 2,
-      "return_pct": -5.51,
-      "win_rate": 0.0
-    },
-    "GAZP": {
-      "trades": 1,
-      "return_pct": 2.97,
+      "return_pct": 2.64,
       "win_rate": 100.0
-    },
-    "GLRX": {
-      "trades": 2,
-      "return_pct": 2.78,
-      "win_rate": 100.0
-    },
-    "GMKN": {
-      "trades": 2,
-      "return_pct": -7.62,
-      "win_rate": 0.0
     },
     "GTRK": {
-      "trades": 9,
-      "return_pct": 14.13,
-      "win_rate": 44.4
-    },
-    "HYDR": {
       "trades": 1,
-      "return_pct": -3.38,
-      "win_rate": 0.0
+      "return_pct": 2.7,
+      "win_rate": 100.0
     },
     "ICPUSDT": {
-      "trades": 68,
-      "return_pct": -14.17,
-      "win_rate": 41.2
-    },
-    "ICPUSDT_1h": {
-      "trades": 130,
-      "return_pct": -47.87,
-      "win_rate": 39.2
-    },
-    "IRKT": {
-      "trades": 8,
-      "return_pct": 8.4,
-      "win_rate": 62.5
-    },
-    "IVAT": {
-      "trades": 4,
-      "return_pct": -5.84,
-      "win_rate": 25.0
+      "trades": 1,
+      "return_pct": -3.76,
+      "win_rate": 0.0
     },
     "JNOS": {
-      "trades": 33,
-      "return_pct": 172.18,
-      "win_rate": 72.7
+      "trades": 1,
+      "return_pct": 7.19,
+      "win_rate": 100.0
     },
     "JNOSP": {
-      "trades": 21,
-      "return_pct": 25.29,
-      "win_rate": 52.4
-    },
-    "KMAZ": {
-      "trades": 2,
-      "return_pct": -0.45,
-      "win_rate": 50.0
-    },
-    "KRKOP": {
-      "trades": 27,
-      "return_pct": 132.45,
-      "win_rate": 74.1
-    },
-    "KUZB": {
-      "trades": 12,
-      "return_pct": 107.62,
-      "win_rate": 83.3
-    },
-    "LIFE": {
-      "trades": 7,
-      "return_pct": 39.26,
-      "win_rate": 57.1
-    },
-    "LINKUSDT": {
-      "trades": 41,
-      "return_pct": -28.28,
-      "win_rate": 43.9
-    },
-    "LINKUSDT_1h": {
-      "trades": 78,
-      "return_pct": -46.94,
-      "win_rate": 39.7
-    },
-    "LSNG": {
-      "trades": 7,
-      "return_pct": -7.8,
-      "win_rate": 42.9
-    },
-    "LTCUSDT": {
-      "trades": 10,
-      "return_pct": -12.5,
-      "win_rate": 30.0
-    },
-    "LTCUSDT_1h": {
-      "trades": 28,
-      "return_pct": -36.22,
-      "win_rate": 21.4
-    },
-    "MAGE": {
-      "trades": 9,
-      "return_pct": -1.37,
-      "win_rate": 44.4
-    },
-    "MAGEP": {
-      "trades": 13,
-      "return_pct": -6.41,
-      "win_rate": 30.8
-    },
-    "MAGN": {
       "trades": 1,
-      "return_pct": -3.88,
-      "win_rate": 0.0
-    },
-    "MATICUSDT": {
-      "trades": 19,
-      "return_pct": -21.78,
-      "win_rate": 26.3
-    },
-    "MATICUSDT_1h": {
-      "trades": 37,
-      "return_pct": -23.87,
-      "win_rate": 35.1
+      "return_pct": 7.19,
+      "win_rate": 100.0
     },
     "MFGS": {
-      "trades": 44,
-      "return_pct": 54.84,
-      "win_rate": 59.1
+      "trades": 2,
+      "return_pct": 14.92,
+      "win_rate": 100.0
     },
     "MFGSP": {
-      "trades": 40,
-      "return_pct": 274.93,
-      "win_rate": 77.5
+      "trades": 1,
+      "return_pct": 8.44,
+      "win_rate": 100.0
     },
     "MGTS": {
-      "trades": 37,
-      "return_pct": 40.04,
-      "win_rate": 64.9
-    },
-    "MGTSP": {
-      "trades": 5,
-      "return_pct": 28.76,
-      "win_rate": 100.0
+      "trades": 2,
+      "return_pct": -0.52,
+      "win_rate": 50.0
     },
     "MISBP": {
-      "trades": 42,
-      "return_pct": 91.14,
-      "win_rate": 66.7
-    },
-    "MRKC": {
-      "trades": 6,
-      "return_pct": -12.06,
-      "win_rate": 16.7
-    },
-    "MRKP": {
-      "trades": 3,
-      "return_pct": 0.34,
-      "win_rate": 66.7
-    },
-    "MRKS": {
-      "trades": 14,
-      "return_pct": 9.02,
-      "win_rate": 57.1
-    },
-    "MRKU": {
-      "trades": 12,
-      "return_pct": 50.72,
-      "win_rate": 58.3
-    },
-    "MRKV": {
-      "trades": 6,
-      "return_pct": 7.96,
-      "win_rate": 66.7
-    },
-    "MRKY": {
-      "trades": 12,
-      "return_pct": 54.89,
-      "win_rate": 58.3
-    },
-    "MRKZ": {
-      "trades": 14,
-      "return_pct": 95.86,
-      "win_rate": 71.4
-    },
-    "MSNG": {
-      "trades": 1,
-      "return_pct": 0.34,
-      "win_rate": 100.0
-    },
-    "MSRS": {
-      "trades": 5,
-      "return_pct": 10.43,
-      "win_rate": 80.0
-    },
-    "MSTT": {
-      "trades": 9,
-      "return_pct": -7.28,
-      "win_rate": 44.4
-    },
-    "MTLR": {
-      "trades": 1,
-      "return_pct": -0.69,
-      "win_rate": 0.0
-    },
-    "MTLRP": {
-      "trades": 1,
-      "return_pct": -3.84,
-      "win_rate": 0.0
-    },
-    "MVID": {
-      "trades": 4,
-      "return_pct": 11.22,
-      "win_rate": 100.0
-    },
-    "NKSH": {
-      "trades": 26,
-      "return_pct": 169.84,
-      "win_rate": 80.8
-    },
-    "NSVZ": {
-      "trades": 16,
-      "return_pct": 7.6,
-      "win_rate": 43.8
-    },
-    "NVTK": {
       "trades": 2,
-      "return_pct": -2.92,
+      "return_pct": 16.44,
       "win_rate": 50.0
-    },
-    "OKEY": {
-      "trades": 14,
-      "return_pct": 20.02,
-      "win_rate": 64.3
     },
     "OPUSDT": {
-      "trades": 81,
-      "return_pct": 10.92,
-      "win_rate": 50.6
-    },
-    "OPUSDT_1h": {
-      "trades": 160,
-      "return_pct": -35.13,
-      "win_rate": 43.8
-    },
-    "PIKK": {
       "trades": 1,
-      "return_pct": 4.76,
+      "return_pct": 3.15,
       "win_rate": 100.0
     },
-    "PLZL": {
-      "trades": 1,
-      "return_pct": -3.48,
-      "win_rate": 0.0
-    },
-    "PMSB": {
-      "trades": 10,
-      "return_pct": 3.66,
-      "win_rate": 70.0
-    },
     "PRFN": {
-      "trades": 8,
-      "return_pct": -1.0,
-      "win_rate": 50.0
-    },
-    "RASP": {
-      "trades": 2,
-      "return_pct": -0.39,
-      "win_rate": 50.0
+      "trades": 1,
+      "return_pct": 48.14,
+      "win_rate": 100.0
     },
     "RBCM": {
-      "trades": 16,
-      "return_pct": 45.76,
-      "win_rate": 62.5
+      "trades": 3,
+      "return_pct": 23.16,
+      "win_rate": 100.0
     },
     "RNFT": {
-      "trades": 3,
-      "return_pct": 7.38,
+      "trades": 1,
+      "return_pct": 7.19,
       "win_rate": 100.0
     },
     "ROLO": {
-      "trades": 15,
-      "return_pct": 15.48,
-      "win_rate": 60.0
-    },
-    "ROST": {
-      "trades": 26,
-      "return_pct": 19.51,
-      "win_rate": 46.2
+      "trades": 1,
+      "return_pct": 1.93,
+      "win_rate": 100.0
     },
     "RTSB": {
-      "trades": 34,
-      "return_pct": 140.38,
-      "win_rate": 58.8
+      "trades": 1,
+      "return_pct": -4.8,
+      "win_rate": 0.0
     },
     "RTSBP": {
-      "trades": 34,
-      "return_pct": 130.31,
-      "win_rate": 76.5
+      "trades": 1,
+      "return_pct": 14.12,
+      "win_rate": 100.0
     },
     "RUAL": {
       "trades": 1,
-      "return_pct": -3.66,
+      "return_pct": -4.03,
       "win_rate": 0.0
-    },
-    "RUSI": {
-      "trades": 18,
-      "return_pct": 68.15,
-      "win_rate": 72.2
     },
     "SARE": {
-      "trades": 38,
-      "return_pct": 257.76,
-      "win_rate": 60.5
-    },
-    "SAREP": {
-      "trades": 65,
-      "return_pct": 260.71,
-      "win_rate": 63.1
-    },
-    "SBGD": {
-      "trades": 1,
-      "return_pct": -3.27,
-      "win_rate": 0.0
-    },
-    "SELG": {
-      "trades": 2,
-      "return_pct": 10.2,
-      "win_rate": 50.0
-    },
-    "SFIN": {
-      "trades": 13,
-      "return_pct": 10.54,
-      "win_rate": 53.8
-    },
-    "SMLT": {
-      "trades": 4,
-      "return_pct": 10.03,
-      "win_rate": 75.0
-    },
-    "SOLUSDT": {
-      "trades": 42,
-      "return_pct": 19.05,
-      "win_rate": 52.4
-    },
-    "SOLUSDT_1h": {
-      "trades": 84,
-      "return_pct": -28.98,
-      "win_rate": 39.3
-    },
-    "SPBE": {
-      "trades": 5,
-      "return_pct": -7.34,
-      "win_rate": 40.0
-    },
-    "STSB": {
-      "trades": 20,
-      "return_pct": 64.01,
-      "win_rate": 80.0
-    },
-    "STSBP": {
-      "trades": 13,
-      "return_pct": 6.34,
-      "win_rate": 46.2
-    },
-    "SVETP": {
-      "trades": 8,
-      "return_pct": 34.05,
-      "win_rate": 75.0
-    },
-    "TASB": {
-      "trades": 33,
-      "return_pct": 135.28,
-      "win_rate": 63.6
-    },
-    "TASBP": {
-      "trades": 76,
-      "return_pct": 604.66,
-      "win_rate": 55.3
-    },
-    "TATN": {
-      "trades": 2,
-      "return_pct": -5.79,
-      "win_rate": 0.0
-    },
-    "TGKB": {
-      "trades": 10,
-      "return_pct": 31.69,
-      "win_rate": 70.0
-    },
-    "TGKBP": {
-      "trades": 23,
-      "return_pct": 181.54,
-      "win_rate": 82.6
-    },
-    "TGKN": {
-      "trades": 12,
-      "return_pct": 58.13,
-      "win_rate": 83.3
-    },
-    "TGLD": {
-      "trades": 1,
-      "return_pct": -3.27,
-      "win_rate": 0.0
-    },
-    "TORS": {
-      "trades": 86,
-      "return_pct": 389.09,
-      "win_rate": 58.1
-    },
-    "TORSP": {
-      "trades": 35,
-      "return_pct": 54.37,
-      "win_rate": 60.0
-    },
-    "TRXUSDT": {
       "trades": 3,
-      "return_pct": -3.16,
-      "win_rate": 33.3
-    },
-    "TRXUSDT_1h": {
-      "trades": 7,
-      "return_pct": -3.21,
-      "win_rate": 28.6
-    },
-    "TRYRUB_1h": {
-      "trades": 101,
-      "return_pct": 1654.85,
-      "win_rate": 63.4
-    },
-    "TTLK": {
-      "trades": 10,
-      "return_pct": 17.14,
-      "win_rate": 60.0
-    },
-    "UGLD": {
-      "trades": 11,
-      "return_pct": -0.67,
-      "win_rate": 36.4
-    },
-    "UNAC": {
-      "trades": 1,
-      "return_pct": 2.34,
-      "win_rate": 100.0
-    },
-    "UNIUSDT": {
-      "trades": 42,
-      "return_pct": 20.19,
-      "win_rate": 50.0
-    },
-    "UNIUSDT_1h": {
-      "trades": 84,
-      "return_pct": -21.26,
-      "win_rate": 38.1
-    },
-    "UPRO": {
-      "trades": 2,
-      "return_pct": 10.04,
-      "win_rate": 100.0
-    },
-    "USBN": {
-      "trades": 8,
-      "return_pct": 13.39,
-      "win_rate": 75.0
-    },
-    "USDRUB_1h": {
-      "trades": 5,
-      "return_pct": 18.28,
-      "win_rate": 60.0
-    },
-    "USDRUB_FX_1h": {
-      "trades": 3,
-      "return_pct": 12.09,
+      "return_pct": 7.67,
       "win_rate": 66.7
     },
-    "USDRUB_fut_1h": {
-      "trades": 23,
-      "return_pct": 89.68,
-      "win_rate": 87.0
-    },
-    "UWGN": {
+    "SAREP": {
       "trades": 2,
-      "return_pct": 0.89,
+      "return_pct": 4.59,
       "win_rate": 50.0
     },
-    "VGSB": {
-      "trades": 76,
-      "return_pct": 263.18,
-      "win_rate": 63.2
-    },
-    "VGSBP": {
-      "trades": 81,
-      "return_pct": 2160.51,
-      "win_rate": 64.2
-    },
-    "VJGZ": {
-      "trades": 59,
-      "return_pct": 210.08,
-      "win_rate": 61.0
-    },
-    "VJGZP": {
-      "trades": 48,
-      "return_pct": 369.24,
-      "win_rate": 77.1
-    },
-    "VKCO": {
-      "trades": 2,
-      "return_pct": 1.25,
-      "win_rate": 50.0
-    },
-    "VRSBP": {
-      "trades": 30,
-      "return_pct": 25.03,
-      "win_rate": 50.0
-    },
-    "VTBR": {
-      "trades": 2,
-      "return_pct": -4.07,
+    "SOFL": {
+      "trades": 1,
+      "return_pct": -3.95,
       "win_rate": 0.0
     },
-    "WUSH": {
+    "SVETP": {
+      "trades": 2,
+      "return_pct": 20.59,
+      "win_rate": 100.0
+    },
+    "TASB": {
+      "trades": 1,
+      "return_pct": 10.89,
+      "win_rate": 100.0
+    },
+    "TASBP": {
+      "trades": 2,
+      "return_pct": 57.26,
+      "win_rate": 100.0
+    },
+    "TGKB": {
+      "trades": 1,
+      "return_pct": 1.72,
+      "win_rate": 100.0
+    },
+    "TGKBP": {
+      "trades": 3,
+      "return_pct": 63.47,
+      "win_rate": 100.0
+    },
+    "TGKN": {
+      "trades": 1,
+      "return_pct": 8.11,
+      "win_rate": 100.0
+    },
+    "TORS": {
+      "trades": 3,
+      "return_pct": 4.78,
+      "win_rate": 66.7
+    },
+    "TRXUSDT_1h": {
+      "trades": 1,
+      "return_pct": -0.87,
+      "win_rate": 0.0
+    },
+    "TRYRUB_1h": {
+      "trades": 5,
+      "return_pct": -8.14,
+      "win_rate": 0.0
+    },
+    "VGSB": {
+      "trades": 1,
+      "return_pct": 5.23,
+      "win_rate": 100.0
+    },
+    "VGSBP": {
+      "trades": 1,
+      "return_pct": 10.03,
+      "win_rate": 100.0
+    },
+    "VJGZP": {
       "trades": 4,
-      "return_pct": 6.7,
+      "return_pct": -1.59,
       "win_rate": 75.0
     },
     "XRPUSDT": {
-      "trades": 16,
-      "return_pct": -10.18,
-      "win_rate": 37.5
+      "trades": 1,
+      "return_pct": -3.61,
+      "win_rate": 0.0
     },
     "XRPUSDT_1h": {
-      "trades": 45,
-      "return_pct": -51.22,
-      "win_rate": 20.0
-    },
-    "YKEN": {
-      "trades": 43,
-      "return_pct": 109.36,
-      "win_rate": 62.8
-    },
-    "YKENP": {
-      "trades": 63,
-      "return_pct": 116.52,
-      "win_rate": 50.8
-    },
-    "ZVEZ": {
-      "trades": 44,
-      "return_pct": 135.7,
-      "win_rate": 68.2
+      "trades": 1,
+      "return_pct": -1.01,
+      "win_rate": 0.0
     }
   }
 }

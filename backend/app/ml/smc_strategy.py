@@ -17,11 +17,9 @@ logger = logging.getLogger(__name__)
 
 ML_THRESHOLD = 0.3
 SCORE_THRESHOLD = 0.25
-MAX_TRADES_PER_LEVEL = 3
-LOOKAHEAD_BARS = 100
-SWING_FILTER_PCT = 0.002
-RISK_PCT = 0.015
-MAX_LEVERAGE = 3
+MAX_TRADES_PER_LEVEL = 1
+LOOKAHEAD_BARS = 80
+SWING_FILTER_PCT = 0.01  # 1%
 
 MODEL_PATHS = {
     'stocks': Path(__file__).parent.parent.parent / 'data' / 'moex' / 'results' / 'smc_xgb_model.pkl',
@@ -156,20 +154,14 @@ class SMCStrategy:
         model = self.model_data['model']
         threshold = self.model_data.get('threshold', ML_THRESHOLD)
         st = self.model_data.get('score_threshold', SCORE_THRESHOLD)
-        model_type = self.model_data.get('model_type', 'classification')
+        proba = model.predict_proba(feat)
+        # Binary model: proba[:, 1] = probability of profitable POI trade
+        ci = 1
+        conf = np.abs(proba[:, ci] - 0.5) * 2
+        # preds: 1 = confirmed (enter POI), 0/None = rejected
         preds = np.zeros(n, dtype=int)
-        conf = np.zeros(n)
-
-        if model_type == 'regression':
-            predicted = model.predict(feat)
-            preds = (predicted > threshold).astype(int)
-            conf = np.abs(predicted)
-        else:
-            proba = model.predict_proba(feat)
-            ci = 1
-            # Use raw proba as confidence for ranking
-            conf = proba[:, ci]
-            preds = np.ones(n, dtype=int)  # accept all for ranking
+        high_conf = conf >= threshold
+        preds[high_conf & (proba[:, ci] > 0.5 + st)] = 1
         return feat, preds, conf
 
     def find_swing_levels(self, high: np.ndarray, low: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:

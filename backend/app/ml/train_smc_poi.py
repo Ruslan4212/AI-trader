@@ -15,8 +15,8 @@ warnings.filterwarnings('ignore')
 
 DATA_DIR = Path('/app/data/moex')
 MODEL_PATH = Path('/app/data/moex/results/smc_xgb_model.pkl')
-RISK_PCT = 0.015
-MAX_LEVERAGE = 3
+RISK_PCT = 0.03
+MAX_LEVERAGE = 12
 COMMISSION_PCT = 0.0005
 SLIPPAGE_PCT = 0.001
 
@@ -32,7 +32,7 @@ FEATURE_NAMES = [
     'hour',
 ]
 
-SWING_FILTER_PCT = 0.002  # 0.2% — максимум свингов для частоты
+SWING_FILTER_PCT = 0.01
 
 
 def find_swing_levels(high: np.ndarray, low: np.ndarray):
@@ -280,7 +280,6 @@ def find_poi_bars(df: pd.DataFrame):
     poi_sl = np.zeros(n)
     poi_tp = np.zeros(n)
     active_levels = {}
-    MAX_ENTRIES_PER_LEVEL = 3  # больше входов на один уровень
 
     WARMUP = 100
     SWING_LB = 3
@@ -296,7 +295,7 @@ def find_poi_bars(df: pd.DataFrame):
                     sweep_price = low[last_sl]
                     if ohcl[i][3] >= sweep_price and ohcl[i][0] < sweep_price * 1.005:
                         key = (sweep_price, 1)
-                        if active_levels.get(key, 0) < MAX_ENTRIES_PER_LEVEL:
+                        if active_levels.get(key, 0) < 1:
                             poi_mask[i] = True
                             poi_direction[i] = 1
                             sl = min(low[last_sl], sweep_price) * 0.995
@@ -316,7 +315,7 @@ def find_poi_bars(df: pd.DataFrame):
                     sweep_price = high[last_sh]
                     if ohcl[i][3] <= sweep_price and ohcl[i][0] > sweep_price * 0.995:
                         key = (sweep_price, -1)
-                        if active_levels.get(key, 0) < MAX_ENTRIES_PER_LEVEL:
+                        if active_levels.get(key, 0) < 1:
                             poi_mask[i] = True
                             poi_direction[i] = -1
                             sl = max(high[last_sh], sweep_price) * 1.005
@@ -335,10 +334,8 @@ def main():
     print(f'  Date: {datetime.now().strftime("%Y-%m-%d %H:%M")}')
     print('=' * 60)
 
-    all_files = sorted(DATA_DIR.glob('*.parquet'))
-    # Исключаем дубликаты FX и тестовые 15m/30m
-    symbol_files = [f for f in all_files if 'FX_1h' not in f.stem and '_15m' not in f.stem and '_30m' not in f.stem]
-    print(f'Total parquet: {len(all_files)}, symbols: {len(symbol_files)}')
+    symbol_files = sorted(DATA_DIR.glob('*.parquet'))
+    print(f'Symbols: {len(symbol_files)}')
 
     symbol_data = {}
     total_poi = 0
@@ -436,38 +433,30 @@ def main():
 
     proba = model.predict_proba(X_val)[:, 1]
 
-    # Ищем компромисс: максимум сделок при PF >= 2.0
-    candidates = []
+    best_pf = 0
+    best_threshold = 0.3
+    best_st = 0.25
 
     print('\nThreshold search:')
-    for threshold in [0.0, 0.01, 0.03, 0.05, 0.08, 0.1, 0.15, 0.2, 0.25, 0.3]:
-        for st in [-0.25, -0.2, -0.15, -0.1, -0.05, 0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3]:
-            qual = np.abs(proba - 0.5) * 2
+    for threshold in [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5]:
+        for st in [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4]:
+            qual = (proba - 0.5) * 2
             preds = np.zeros(len(y_val))
-            preds[(proba > 0.5 + st) & (qual >= threshold)] = 1
+            preds[(proba > 0.5 + st) & (qual > threshold)] = 1
             active = preds == 1
-            if active.sum() < 10:
+            if active.sum() < 20:
                 continue
             tp = (preds == 1) & (y_val == 1)
             fp = (preds == 1) & (y_val == 0)
             pf = tp.sum() / max(fp.sum(), 1)
             wr = tp.sum() / active.sum() * 100
-            candidates.append((pf, active.sum(), threshold, st))
-            if active.sum() >= 20:
+            if pf > best_pf:
+                best_pf = pf
+                best_threshold = threshold
+                best_st = st
                 print(f'  th={threshold:.2f} st={st:.2f}: PF={pf:.2f} WR={wr:.1f}% trades={active.sum()}')
 
-    # Выбираем: PF >= 1.5 и >= 200 сделок, иначе PF >= 1.0, иначе лучший PF
-    viable = [c for c in candidates if c[0] >= 1.5 and c[1] >= 200]
-    if not viable:
-        viable = [c for c in candidates if c[0] >= 1.0]
-    if viable:
-        viable.sort(key=lambda x: -x[1])  # по убыванию сделок
-        best_pf, best_trades, best_threshold, best_st = viable[0]
-    else:
-        candidates.sort(key=lambda x: -x[0])
-        best_pf, best_trades, best_threshold, best_st = candidates[0] if candidates else (0, 0, 0.3, 0.25)
-
-    print(f'\nBest: threshold={best_threshold}, st={best_st}, PF={best_pf:.2f}, trades={best_trades}')
+    print(f'\nBest: threshold={best_threshold}, st={best_st}, PF={best_pf:.2f}')
 
     X_all = np.vstack([X_train] + X_val_list) if X_val_list else X_train
     y_all = np.concatenate([y_train] + y_val_list) if y_val_list else y_train
@@ -488,12 +477,11 @@ def main():
     )
     final_model.fit(X_all, y_all)
 
-    # Фиксированный низкий порог для высокой частоты
     model_data = {
         'model': final_model,
         'feature_names': FEATURE_NAMES,
-        'threshold': 0.01,
-        'score_threshold': 0.0,
+        'threshold': best_threshold,
+        'score_threshold': best_st,
         'version': f'smc_poi_{datetime.now().strftime("%Y%m%d_%H%M")}',
         'date': datetime.now().isoformat(),
     }

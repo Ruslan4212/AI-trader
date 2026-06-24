@@ -69,7 +69,7 @@ let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null
 export const useStore = create<AppState>((set, get) => ({
   wsConnected: false,
   quotes: {},
-  selectedSymbol: 'BTCUSDT',
+  selectedSymbol: 'ADAUSDT',
   ohlcvData: {},
   klineUpdates: {},
   candleTicks: {},
@@ -96,7 +96,7 @@ export const useStore = create<AppState>((set, get) => ({
     }
 
     const hostname = window.location.hostname
-    const ws = new WebSocket(`ws://${hostname}:8000/ws/market/BTCUSDT`)
+    const ws = new WebSocket(`ws://${hostname}:8000/ws/market/ADAUSDT`)
 
     ws.onopen = () => {
       set({ wsConnected: true })

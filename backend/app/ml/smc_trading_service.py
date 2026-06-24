@@ -21,6 +21,12 @@ MAX_BARS = 500
 
 SMC_MODEL_PATH = Path(__file__).parent.parent.parent / 'data' / 'moex' / 'results' / 'smc_xgb_model.pkl'
 
+# Symbols actively traded by the baseline v1 SMC model (crypto subset).
+SMC_SYMBOLS = {
+    'ADAUSDT', 'ATOMUSDT', 'DOGEUSDT', 'DOTUSDT',
+    'ICPUSDT', 'OPUSDT', 'TRXUSDT', 'XRPUSDT',
+}
+
 
 class SMCService:
     def __init__(self):
@@ -46,6 +52,8 @@ class SMCService:
 
     def update_kline(self, symbol: str, time: datetime,
                      open_: float, high: float, low: float, close: float, volume: float):
+        if symbol.upper() not in SMC_SYMBOLS:
+            return
         # Store 5m bar
         self.bars_5m[symbol].append({
             'time': time, 'open': open_, 'high': high,

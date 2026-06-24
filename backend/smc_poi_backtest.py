@@ -18,8 +18,8 @@ MODEL_TYPES = {'stocks': SMCStrategy('stocks'), 'futures': SMCStrategy('futures'
 
 
 def get_strategy(symbol: str) -> SMCStrategy:
-    """Выбирает модель: futures только для явных фьючерсов."""
-    if 'fut_' in symbol:
+    """Выбирает модель в зависимости от инструмента."""
+    if '_' in symbol and symbol not in ('USDRUB_FX_1h',):
         return MODEL_TYPES['futures']
     return MODEL_TYPES['stocks']
 
@@ -62,8 +62,8 @@ def load_crypto_data(symbol: str) -> pd.DataFrame:
     return df
 
 
-RISK_PCT = 0.025
-MAX_LEVERAGE = 5
+RISK_PCT = 0.03
+MAX_LEVERAGE = 12
 TREND_EXIT = True
 MOMENTUM_FILTER = True
 
@@ -175,7 +175,6 @@ def main():
     parser.add_argument('--type', choices=['moex', 'crypto', 'all'], default='moex')
     parser.add_argument('--limit', type=int, default=0)
     parser.add_argument('--symbols', type=str, default='')
-    parser.add_argument('--val-only', action='store_true', help='Only test validation (out-of-sample) symbols')
     args = parser.parse_args()
 
     print('Загрузка SMC стратегий...')
@@ -192,7 +191,8 @@ def main():
         if args.type in ('moex', 'all'):
             moex_files = sorted(MOEX_DATA_DIR.glob('*.parquet'))
             for f in moex_files:
-                if '_15m' in f.stem or '_30m' in f.stem: continue
+                if '_15m' in f.stem or '_30m' in f.stem:
+                    continue
                 symbols_to_test.append(f.stem)
             print(f'MOEX: {len(moex_files)} files')
         if args.type in ('crypto', 'all'):
@@ -206,21 +206,11 @@ def main():
     if args.limit > 0:
         symbols_to_test = symbols_to_test[:args.limit]
 
-    # Out-of-sample only: validation symbols
-    if args.val_only:
-        try:
-            with open('/tmp/val_symbols.txt') as f:
-                val_syms = {line.strip() for line in f if line.strip()}
-            symbols_to_test = [s for s in symbols_to_test if s in val_syms]
-            print(f'OOS validation: {len(symbols_to_test)} symbols')
-        except FileNotFoundError:
-            print('WARNING: /tmp/val_symbols.txt not found, testing all')
-
     print(f'Всего символов: {len(symbols_to_test)}')
 
-    # Бэктест: собираем ВСЕ POI сигналы, ранжируем по proba, топ N в день
-    TRADES_PER_DAY = 3  # макс сделок в день (цель: 1-2, используем 3 для отбора)
-    all_raw_signals = []
+    # Бэктест
+    all_trades = []
+    tested = 0
 
     for i, symbol in enumerate(symbols_to_test):
         df = load_moex_data(symbol)
@@ -232,46 +222,37 @@ def main():
             continue
 
         strategy = get_strategy(symbol)
+
         try:
+            # Momentum filter: SMA(20) trend direction
+            if MOMENTUM_FILTER:
+                close_arr = df['close'].values.astype(float)
+                sma20 = pd.Series(close_arr).rolling(20).mean().values
+            else:
+                sma20 = None
+
             signals = strategy.scan(df, symbol)
-            for sig in signals:
-                entry_time = df.iloc[sig.entry_idx]['time'] if hasattr(df, 'iloc') and sig.entry_idx < len(df) else pd.NaT
-                all_raw_signals.append((sig, symbol, source, df, entry_time))
+            if signals:
+                for sig in signals:
+                    # Apply momentum filter
+                    if MOMENTUM_FILTER and sma20 is not None:
+                        entry_close = close_arr[sig.entry_idx]
+                        trend_up = entry_close > sma20[sig.entry_idx]
+                        if (sig.direction == 1 and not trend_up) or (sig.direction == -1 and trend_up):
+                            continue
+                    trade = simulate_trade(sig, df)
+                    if trade:
+                        trade['symbol'] = symbol
+                        trade['source'] = source
+                        all_trades.append(trade)
+                tested += 1
         except Exception as e:
             print(f'  Ошибка {symbol}: {e}')
 
-        if (i + 1) % 20 == 0:
-            print(f'  Прогресс: {i+1}/{len(symbols_to_test)} (raw сигналов: {len(all_raw_signals)})')
+        if (i + 1) % 10 == 0:
+            print(f'  Прогресс: {i+1}/{len(symbols_to_test)} (сделок: {len(all_trades)})')
 
-    print(f'\nВсего raw сигналов: {len(all_raw_signals)}')
-    print(f'Ранжирование по proba, топ {TRADES_PER_DAY} в день...')
-
-    # Группируем по дню, сортируем по proba внутри дня
-    all_trades = []
-    from collections import defaultdict
-    daily_signals = defaultdict(list)
-    for sig, symbol, source, df, entry_time in all_raw_signals:
-        day = entry_time.date() if pd.notna(entry_time) else None
-        if day is None:
-            continue
-        daily_signals[day].append((sig.confidence, sig, symbol, source, df))
-
-    testable_days = 0
-    for day in sorted(daily_signals.keys()):
-        signals_day = daily_signals[day]
-        # Сортируем по proba (confidence) убыванию
-        signals_day.sort(key=lambda x: -x[0])
-        top = signals_day[:TRADES_PER_DAY]
-        for conf_raw, sig, symbol, source, df in top:
-            trade = simulate_trade(sig, df)
-            if trade:
-                trade['symbol'] = symbol
-                trade['source'] = source
-                trade['confidence'] = round(conf_raw, 3)
-                all_trades.append(trade)
-        testable_days += 1
-
-    print(f'Дней с сигналами: {testable_days}')
+    print(f'\nПротестировано: {tested}/{len(symbols_to_test)} символов')
     print(f'Всего сделок: {len(all_trades)}')
 
     if not all_trades:
