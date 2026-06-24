@@ -15,8 +15,8 @@ warnings.filterwarnings('ignore')
 
 DATA_DIR = Path('/app/data/moex')
 MODEL_PATH = Path('/app/data/moex/results/smc_xgb_model.pkl')
-RISK_PCT = 0.03
-MAX_LEVERAGE = 12
+RISK_PCT = 0.035
+MAX_LEVERAGE = 10
 COMMISSION_PCT = 0.0005
 SLIPPAGE_PCT = 0.001
 

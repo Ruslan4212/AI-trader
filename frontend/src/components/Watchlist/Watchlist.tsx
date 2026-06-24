@@ -1,6 +1,7 @@
 import { useStore } from '../../store/useStore'
+import type { Position } from '../../types'
 
-// Assets actively traded by the baseline v1 SMC model.
+// Assets actively traded by the SMC POI v5 model.
 const WATCHLIST_SYMBOLS = [
   // Crypto
   'ADAUSDT', 'ATOMUSDT', 'DOGEUSDT', 'DOTUSDT',
@@ -31,23 +32,26 @@ function formatPrice(symbol: string, price: number | undefined): string {
 }
 
 export function Watchlist() {
-  const { quotes, selectedSymbol, setSelectedSymbol } = useStore()
+  const { quotes, selectedSymbol, setSelectedSymbol, portfolio } = useStore()
+  const positionsBySymbol: Record<string, Position> = {}
+  portfolio?.positions?.forEach((p) => { positionsBySymbol[p.symbol] = p })
 
   return (
     <div className="panel" style={{ margin: 0, border: 'none', height: '100%' }}>
-      <div className="panel-header">Watchlist</div>
+      <div className="panel-header">Watchlist — SMC POI v5</div>
       <table className="table">
         <thead>
           <tr>
             <th>Symbol</th>
             <th style={{ textAlign: 'right' }}>Price</th>
-            <th style={{ textAlign: 'right' }}>Chg %</th>
+            <th style={{ textAlign: 'right' }}>P&L</th>
           </tr>
         </thead>
         <tbody>
           {WATCHLIST_SYMBOLS.map((symbol) => {
             const quote = quotes?.[symbol]
             const isSelected = symbol === selectedSymbol
+            const pos = positionsBySymbol[symbol]
             return (
               <tr
                 key={symbol}
@@ -64,6 +68,18 @@ export function Watchlist() {
                   }}>
                     {displaySymbol(symbol)}
                   </span>
+                  {pos && (
+                    <span style={{
+                      marginLeft: 6,
+                      fontSize: 9,
+                      padding: '1px 4px',
+                      borderRadius: 3,
+                      background: pos.side === 'LONG' ? 'rgba(0,200,83,0.15)' : 'rgba(255,23,68,0.15)',
+                      color: pos.side === 'LONG' ? 'var(--accent-green)' : 'var(--accent-red)',
+                    }}>
+                      {pos.side === 'LONG' ? 'L' : 'S'}
+                    </span>
+                  )}
                 </td>
                 <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
                   {formatPrice(symbol, quote?.last)}
@@ -72,10 +88,11 @@ export function Watchlist() {
                   style={{
                     textAlign: 'right',
                     fontSize: 11,
-                    color: quote && quote.change >= 0 ? 'var(--accent-green)' : 'var(--accent-red)',
+                    fontFamily: 'var(--font-mono)',
+                    color: pos ? (pos.pnl >= 0 ? 'var(--accent-green)' : 'var(--accent-red)') : 'var(--text-muted)',
                   }}
                 >
-                  {quote ? (quote.change >= 0 ? '+' : '') + quote.change.toFixed(2) + '%' : '—'}
+                  {pos ? (pos.pnl >= 0 ? '+' : '') + pos.pnl.toFixed(2) : '—'}
                 </td>
               </tr>
             )

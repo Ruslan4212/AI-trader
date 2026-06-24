@@ -7,6 +7,7 @@ from app.models import Trade, PortfolioSnapshot
 from sqlalchemy import text, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.trading.engine import get_engine
+from app.ml.smc_paper_trader import get_smc_trader
 
 class PortfolioEngine:
     def __init__(self, initial_capital: float = 20000.0):
@@ -14,19 +15,34 @@ class PortfolioEngine:
 
     async def get_current_state(self, session: AsyncSession) -> dict:
         eng = await get_engine()
-        pos_value = sum(p.quantity * p.current_price for p in eng.positions.values())
-        open_pnl = sum(p.quantity * (p.current_price - p.avg_entry) for p in eng.positions.values())
+        smc_trader = get_smc_trader()
+        smc_state = smc_trader.get_state()
+
+        legacy_pos_value = sum(p.quantity * p.current_price for p in eng.positions.values())
+        legacy_open_pnl = sum(p.quantity * (p.current_price - p.avg_entry) for p in eng.positions.values())
+        smc_open_pnl = sum(p["pnl"] for p in smc_state["positions"])
+
+        legacy_positions = [
+            {"symbol": p.symbol, "quantity": p.quantity, "avg_entry": p.avg_entry,
+             "current_price": p.current_price, "pnl": round(p.quantity * (p.current_price - p.avg_entry), 2),
+             "stop_loss": p.stop_loss, "take_profit": p.take_profit}
+            for p in eng.positions.values()
+        ]
+        smc_positions = [
+            {"symbol": p["symbol"], "quantity": p["quantity"], "avg_entry": p["avg_entry"],
+             "current_price": p["current_price"], "pnl": p["pnl"],
+             "stop_loss": p["stop_loss"], "take_profit": p["take_profit"],
+             "side": p["side"], "pnl_pct": p["pnl_pct"]}
+            for p in smc_state["positions"]
+        ]
+
         return {
-            "total_equity": round(eng.cash + pos_value, 2),
-            "cash_balance": round(eng.cash, 2),
-            "open_pnl": round(open_pnl, 2),
+            "total_equity": round(eng.equity + smc_state["equity"] - smc_trader.initial_capital, 2),
+            "cash_balance": round(eng.cash + smc_state["cash"] - smc_trader.initial_capital, 2),
+            "open_pnl": round(legacy_open_pnl + smc_open_pnl, 2),
             "initial_capital": self.initial_capital,
-            "positions": [
-                {"symbol": p.symbol, "quantity": p.quantity, "avg_entry": p.avg_entry,
-                 "current_price": p.current_price, "pnl": round(p.quantity * (p.current_price - p.avg_entry), 2),
-                 "stop_loss": p.stop_loss, "take_profit": p.take_profit}
-                for p in eng.positions.values()
-            ],
+            "positions": smc_positions + legacy_positions,
+            "smc_state": smc_state,
         }
 
     async def get_equity_curve(self, session: AsyncSession, days: int = 365) -> List[dict]:

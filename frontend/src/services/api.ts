@@ -73,6 +73,8 @@ export const api = {
         avgEntry: p.avg_entry ?? p.avgEntry,
         currentPrice: p.current_price ?? p.currentPrice,
         pnl: p.pnl,
+        pnlPct: p.pnl_pct ?? p.pnlPct,
+        side: p.side,
         stopLoss: p.stop_loss ?? p.stopLoss,
         takeProfit: p.take_profit ?? p.takeProfit,
       })),

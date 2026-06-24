@@ -118,7 +118,12 @@ class SMCService:
             signals = self.strategy.scan(df, symbol)
             if not signals:
                 return None
-            sig = signals[-1]
+            # Only trade fresh signals from the most recent 10 bars
+            last_idx = len(df) - 1
+            recent_signals = [s for s in signals if s.entry_idx >= last_idx - 9]
+            if not recent_signals:
+                return None
+            sig = recent_signals[-1]
             return StrategySignal(
                 symbol=symbol,
                 direction=sig.direction,

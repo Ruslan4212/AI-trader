@@ -40,6 +40,8 @@ export interface Position {
   avgEntry: number
   currentPrice: number
   pnl: number
+  pnlPct?: number
+  side?: 'LONG' | 'SHORT'
   stopLoss: number
   takeProfit: number
 }

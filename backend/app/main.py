@@ -23,6 +23,8 @@ from app.market_data.moex_client import build_moex_feed, MOEX_SYMBOLS
 from app.ml.ml_trading_service import ml_trading_service
 from app.ml.production_strategy import strategy as universal_strategy
 from app.ml.smc_instance import smc_service
+from app.ml.smc_paper_trader import get_smc_trader
+from app.ml.train_smc_poi import run_retrain
 
 # ─── Daily retrain state ───────────────────────────────────────────
 _retrain_lock = asyncio.Lock()
@@ -83,12 +85,14 @@ async def lifespan(app: FastAPI):
     binance_client.on_ticker(handle_ticker_update)
     
     await binance_client.start()
+    # SMC POI v5 is the primary strategy; disable legacy ML auto-trading
+    ml_trading_service.auto_trade_enabled = False
     asyncio.create_task(market_simulator())
     asyncio.create_task(universal_strategy_loop())
     asyncio.create_task(smc_strategy_loop())
     asyncio.create_task(moex_feed_loop())
-    # Daily retrain disabled — baseline v1 model is fixed
-    # asyncio.create_task(daily_retrain_loop())
+    # Daily retrain enabled for SMC POI v5
+    asyncio.create_task(daily_retrain_loop())
     yield
     await binance_client.stop()
     await close_db()
@@ -269,6 +273,11 @@ async def market_simulator():
             # Merge MOEX quotes
             quotes_dict.update(_moex_quotes)
 
+            # Update SMC paper trader with latest prices (both crypto and MOEX)
+            trader = get_smc_trader()
+            all_prices = {s: q.get('last', 0) for s, q in quotes_dict.items()}
+            trader.update_prices(all_prices)
+
             market_data_msg = {
                 "type": "quote",
                 "data": quotes_dict,
@@ -279,17 +288,28 @@ async def market_simulator():
             if binance_client.is_connected:
                 await eng.update_positions(prices)
             if tick_counter % 5 == 0:
+                # Merge legacy engine positions with SMC paper positions
+                legacy_positions = [
+                    {"symbol": p.symbol, "quantity": p.quantity, "avg_entry": p.avg_entry,
+                     "current_price": p.current_price, "pnl": round(p.quantity * (p.current_price - p.avg_entry), 2),
+                     "stop_loss": p.stop_loss, "take_profit": p.take_profit}
+                    for p in eng.positions.values()
+                ]
+                smc_state = trader.get_state()
+                smc_positions = [
+                    {"symbol": p["symbol"], "quantity": p["quantity"], "avg_entry": p["avg_entry"],
+                     "current_price": p["current_price"], "pnl": p["pnl"],
+                     "stop_loss": p["stop_loss"], "take_profit": p["take_profit"],
+                     "side": p["side"], "pnl_pct": p["pnl_pct"]}
+                    for p in smc_state["positions"]
+                ]
                 portfolio_state = {
-                    "total_equity": round(eng.equity, 2),
-                    "cash_balance": round(eng.cash, 2),
-                    "open_pnl": sum(p.quantity * (p.current_price - p.avg_entry) for p in eng.positions.values()),
+                    "total_equity": round(eng.equity + smc_state["equity"] - trader.initial_capital, 2),
+                    "cash_balance": round(eng.cash + smc_state["cash"] - trader.initial_capital, 2),
+                    "open_pnl": round(sum(p["pnl"] for p in smc_positions) + sum(p["pnl"] for p in legacy_positions), 2),
                     "initial_capital": 20000.0,
-                    "positions": [
-                        {"symbol": p.symbol, "quantity": p.quantity, "avg_entry": p.avg_entry,
-                         "current_price": p.current_price, "pnl": round(p.quantity * (p.current_price - p.avg_entry), 2),
-                         "stop_loss": p.stop_loss, "take_profit": p.take_profit}
-                        for p in eng.positions.values()
-                    ],
+                    "positions": smc_positions + legacy_positions,
+                    "smc_state": smc_state,
                 }
                 await manager.broadcast("market", {
                     "type": "portfolio_update",
@@ -422,27 +442,36 @@ async def universal_strategy_loop():
 # --- SMC Strategy Integration ---
 
 async def smc_strategy_loop():
-    """Background loop: generate SMC POI signals every hour."""
+    """Background loop: generate SMC POI signals every hour and paper-trade them."""
     await asyncio.sleep(60)
     logger.info("SMC strategy loop started (signal every 1h)")
 
-    KLINE_5M = 0
+    last_signal_key = None
+    trader = get_smc_trader()
     while True:
         try:
             best = smc_service.get_best_signal()
             if best:
+                signal_key = f"{best.symbol.upper()}:{best.direction}"
+                direction_str = "LONG" if best.direction == 1 else "SHORT"
                 await manager.broadcast("ml_signal", {
                     "type": "smc_signal",
                     "data": {
                         "symbol": best.symbol.upper(),
-                        "direction": "LONG" if best.direction == 1 else "SHORT",
+                        "direction": direction_str,
                         "confidence": round(best.confidence * 100, 1),
-                        "entry_price": round(best.entry_price, 2),
-                        "sl_adaptive": round(best.sl_adaptive, 2),
+                        "entry_price": round(best.entry_price, 4),
+                        "sl_adaptive": round(best.sl_adaptive, 4),
                         "model": best.model_version,
                         "timestamp": best.timestamp.isoformat(),
                     }
                 })
+                # Execute only new signals to avoid pyramiding
+                if signal_key != last_signal_key:
+                    last_signal_key = signal_key
+                    price = _moex_quotes.get(best.symbol.upper(), {}).get('last') or best.entry_price
+                    trader.on_signal(best, current_price=price)
+                    logger.info(f"SMC paper trade signal executed: {direction_str} {best.symbol.upper()}")
             await asyncio.sleep(3600)  # 1 hour
         except Exception as e:
             logger.error(f"SMC strategy loop error: {e}")
@@ -452,23 +481,47 @@ async def smc_strategy_loop():
 # ─── MOEX Feed Loop ────────────────────────────────────────────────
 
 async def moex_feed_loop():
-    """Warm up SMC with historical MOEX data and poll ISS for new 1h bars."""
-    global _moex_feed
+    """Warm up SMC with historical MOEX data, then poll ISS for live prices and 1h bars."""
+    global _moex_feed, _moex_quotes
     await asyncio.sleep(5)
     logger.info(f"Starting MOEX feed for {len(MOEX_SYMBOLS)} symbols")
     try:
-        global _moex_quotes
         _moex_feed = build_moex_feed(smc_service, quotes_dict=_moex_quotes)
-        logger.info("MOEX feed warmup complete, starting hourly polling")
+        logger.info("MOEX feed warmup complete, starting live polling")
     except Exception as e:
         logger.error(f"MOEX feed warmup failed: {e}")
         return
 
+    # Immediate 1h candle poll to bring SMC up to date after warmup
+    try:
+        if _moex_feed:
+            _moex_feed.poll_all()
+            logger.info("MOEX initial 1h candle poll complete")
+    except Exception as e:
+        logger.error(f"MOEX initial poll failed: {e}")
+
+    poll_counter = 0
     while True:
         try:
-            await asyncio.sleep(3600)  # poll every hour
-            if _moex_feed:
-                _moex_feed.poll_all()
+            await asyncio.sleep(30)  # update live prices every 30s
+            from app.market_data.moex_client import fetch_iss_last_prices
+            prices = fetch_iss_last_prices(MOEX_SYMBOLS)
+            for symbol, last in prices.items():
+                _moex_quotes[symbol] = {
+                    'symbol': symbol,
+                    'last': round(last, 4),
+                    'bid': round(last * 0.999, 4),
+                    'ask': round(last * 1.001, 4),
+                    'spread': round(last * 0.002, 4),
+                    'change': 0.0,
+                    'volume': 0,
+                }
+
+            poll_counter += 1
+            if poll_counter >= 120:  # hourly 1h candle poll
+                poll_counter = 0
+                if _moex_feed:
+                    _moex_feed.poll_all()
         except Exception as e:
             logger.error(f"MOEX feed loop error: {e}")
             await asyncio.sleep(300)
@@ -492,6 +545,11 @@ async def daily_retrain_loop():
                 _last_retrain_result = result
                 if result.get('success'):
                     logger.info(f"[RETRAIN] Success: {result.get('version')}")
+                    try:
+                        smc_service.strategy._load_model()
+                        logger.info(f"[RETRAIN] Model reloaded: {smc_service.model_version}")
+                    except Exception as reload_err:
+                        logger.error(f"[RETRAIN] Model reload failed: {reload_err}")
                 else:
                     logger.error(f"[RETRAIN] Failed: {result.get('error')}")
             await asyncio.sleep(86400)  # 24 hours

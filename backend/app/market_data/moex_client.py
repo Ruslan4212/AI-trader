@@ -180,6 +180,39 @@ class MOEXFeed:
                 logger.error(f'Error polling {sym}: {e}')
 
 
+def fetch_iss_last_prices(symbols: List[str]) -> Dict[str, float]:
+    """Fetch current last prices for a list of MOEX symbols from main TQBR board."""
+    if not symbols:
+        return {}
+    sym_str = ','.join(symbols)
+    url = f'{ISS_BASE}/engines/stock/markets/shares/boards/TQBR/securities.json?securities={sym_str}&iss.meta=off'
+    prices = {}
+    try:
+        with urllib.request.urlopen(url, timeout=30) as response:
+            data = json.loads(response.read().decode())
+    except Exception as e:
+        logger.error(f'Failed to fetch ISS last prices: {e}')
+        return prices
+
+    if not data or 'marketdata' not in data or not data['marketdata']['data']:
+        return prices
+
+    columns = data['marketdata']['columns']
+    rows = data['marketdata']['data']
+    if 'LAST' not in columns:
+        return prices
+    last_idx = columns.index('LAST')
+    sec_idx = columns.index('SECID') if 'SECID' in columns else None
+    for row in rows:
+        if sec_idx is None:
+            continue
+        symbol = row[sec_idx]
+        last = row[last_idx]
+        if last is not None and pd.notna(last) and float(last) > 0:
+            prices[symbol] = float(last)
+    return prices
+
+
 def build_moex_feed(smc_service, quotes_dict: Optional[Dict[str, dict]] = None) -> MOEXFeed:
     feed = MOEXFeed(smc_service, quotes_dict=quotes_dict)
     feed.warmup_all()
