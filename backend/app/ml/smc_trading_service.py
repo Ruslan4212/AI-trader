@@ -14,6 +14,7 @@ import pandas as pd
 
 from app.ml.smc_strategy import SMCStrategy, POISignal
 from app.ml.production_strategy import StrategySignal
+from app.market_data.moex_client import MOEX_SYMBOLS
 
 logger = logging.getLogger(__name__)
 
@@ -21,10 +22,11 @@ MAX_BARS = 500
 
 SMC_MODEL_PATH = Path(__file__).parent.parent.parent / 'data' / 'moex' / 'results' / 'smc_xgb_model.pkl'
 
-# Symbols actively traded by the baseline v1 SMC model (crypto subset).
+# Symbols actively traded by the baseline v1 SMC model (crypto + MOEX).
 SMC_SYMBOLS = {
     'ADAUSDT', 'ATOMUSDT', 'DOGEUSDT', 'DOTUSDT',
     'ICPUSDT', 'OPUSDT', 'TRXUSDT', 'XRPUSDT',
+    *{s.upper() for s in MOEX_SYMBOLS},
 }
 
 
@@ -84,6 +86,18 @@ class SMCService:
                 'volume': sum(b['volume'] for b in g),
             })
         self.bars[symbol] = deque(new_bars, maxlen=MAX_BARS)
+
+    def update_1h_bar(self, symbol: str, time: datetime,
+                      open_: float, high: float, low: float, close: float, volume: float):
+        """Feed a ready 1h bar directly (used for MOEX)."""
+        if symbol.upper() not in SMC_SYMBOLS:
+            return
+        if symbol not in self.bars:
+            self.bars[symbol] = deque(maxlen=MAX_BARS)
+        self.bars[symbol].append({
+            'time': time, 'open': open_, 'high': high,
+            'low': low, 'close': close, 'volume': volume,
+        })
 
     def get_df(self, symbol: str) -> Optional[pd.DataFrame]:
         bars = list(self.bars.get(symbol, []))

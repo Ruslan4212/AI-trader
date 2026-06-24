@@ -19,9 +19,10 @@ from app.ml.ensemble import predictor
 from app.portfolio.portfolio import PortfolioEngine
 from app.trading.strategy_service import strategy_service
 from app.market_data.binance_client import binance_client, candle_manager, CRYPTO_SYMBOLS, BinanceKline
+from app.market_data.moex_client import build_moex_feed, MOEX_SYMBOLS
 from app.ml.ml_trading_service import ml_trading_service
 from app.ml.production_strategy import strategy as universal_strategy
-from app.ml.smc_trading_service import SMCService
+from app.ml.smc_instance import smc_service
 
 # ─── Daily retrain state ───────────────────────────────────────────
 _retrain_lock = asyncio.Lock()
@@ -34,6 +35,9 @@ logger = logging.getLogger(__name__)
 _last_ticker_broadcast: Dict[str, float] = {}
 TICKER_THROTTLE_MS = 250
 _ticker_count = 0
+
+_moex_feed = None
+_moex_quotes: Dict[str, dict] = {}
 
 
 async def handle_ticker_update(ticker_data: dict):
@@ -82,6 +86,7 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(market_simulator())
     asyncio.create_task(universal_strategy_loop())
     asyncio.create_task(smc_strategy_loop())
+    asyncio.create_task(moex_feed_loop())
     # Daily retrain disabled — baseline v1 model is fixed
     # asyncio.create_task(daily_retrain_loop())
     yield
@@ -261,6 +266,9 @@ async def market_simulator():
                     "volume": int(np.random.randint(1000, 100000)),
                 }
 
+            # Merge MOEX quotes
+            quotes_dict.update(_moex_quotes)
+
             market_data_msg = {
                 "type": "quote",
                 "data": quotes_dict,
@@ -412,7 +420,6 @@ async def universal_strategy_loop():
 
 
 # --- SMC Strategy Integration ---
-smc_service = SMCService()
 
 async def smc_strategy_loop():
     """Background loop: generate SMC POI signals every hour."""
@@ -439,6 +446,31 @@ async def smc_strategy_loop():
             await asyncio.sleep(3600)  # 1 hour
         except Exception as e:
             logger.error(f"SMC strategy loop error: {e}")
+            await asyncio.sleep(300)
+
+
+# ─── MOEX Feed Loop ────────────────────────────────────────────────
+
+async def moex_feed_loop():
+    """Warm up SMC with historical MOEX data and poll ISS for new 1h bars."""
+    global _moex_feed
+    await asyncio.sleep(5)
+    logger.info(f"Starting MOEX feed for {len(MOEX_SYMBOLS)} symbols")
+    try:
+        global _moex_quotes
+        _moex_feed = build_moex_feed(smc_service, quotes_dict=_moex_quotes)
+        logger.info("MOEX feed warmup complete, starting hourly polling")
+    except Exception as e:
+        logger.error(f"MOEX feed warmup failed: {e}")
+        return
+
+    while True:
+        try:
+            await asyncio.sleep(3600)  # poll every hour
+            if _moex_feed:
+                _moex_feed.poll_all()
+        except Exception as e:
+            logger.error(f"MOEX feed loop error: {e}")
             await asyncio.sleep(300)
 
 

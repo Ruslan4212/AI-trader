@@ -7,9 +7,7 @@ from pydantic import BaseModel
 
 from app.ml.ml_trading_service import ml_trading_service
 from app.ml.production_strategy import strategy as universal_strategy
-from app.ml.smc_trading_service import SMCService
-
-smc_service = SMCService()
+from app.ml.smc_instance import smc_service
 
 router = APIRouter(prefix="/api/v1/ml", tags=["ml_trading"])
 
@@ -151,8 +149,6 @@ async def get_universal_best():
 
 # === SMC Strategy (POI_RTO + XGBoost) ===
 
-smc_service = SMCService()
-
 @router.get("/smc/status")
 async def get_smc_status():
     return smc_service.status()
@@ -167,8 +163,8 @@ async def get_smc_prediction(symbol: str):
         "symbol": signal.symbol.upper(),
         "direction": "LONG" if signal.direction == 1 else "SHORT",
         "confidence": round(signal.confidence * 100, 1),
-        "entry_price": round(signal.entry_price, 2),
-        "sl": round(signal.sl_adaptive, 2),
+        "entry_price": round(signal.entry_price, 4),
+        "sl": round(signal.sl_adaptive, 4),
         "model": signal.model_version,
         "timestamp": signal.timestamp.isoformat(),
     }
@@ -183,8 +179,8 @@ async def get_smc_best():
         "symbol": signal.symbol.upper(),
         "direction": "LONG" if signal.direction == 1 else "SHORT",
         "confidence": round(signal.confidence * 100, 1),
-        "entry_price": round(signal.entry_price, 2),
-        "sl": round(signal.sl_adaptive, 2),
+        "entry_price": round(signal.entry_price, 4),
+        "sl": round(signal.sl_adaptive, 4),
         "model": signal.model_version,
         "timestamp": signal.timestamp.isoformat(),
     }
