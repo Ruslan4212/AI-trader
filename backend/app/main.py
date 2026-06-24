@@ -22,7 +22,6 @@ from app.market_data.binance_client import binance_client, candle_manager, CRYPT
 from app.ml.ml_trading_service import ml_trading_service
 from app.ml.production_strategy import strategy as universal_strategy
 from app.ml.smc_trading_service import SMCService
-from app.ml.train_smc_poi import run_retrain
 
 # ─── Daily retrain state ───────────────────────────────────────────
 _retrain_lock = asyncio.Lock()
@@ -83,7 +82,8 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(market_simulator())
     asyncio.create_task(universal_strategy_loop())
     asyncio.create_task(smc_strategy_loop())
-    asyncio.create_task(daily_retrain_loop())
+    # Daily retrain disabled — baseline v1 model is fixed
+    # asyncio.create_task(daily_retrain_loop())
     yield
     await binance_client.stop()
     await close_db()
