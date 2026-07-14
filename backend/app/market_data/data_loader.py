@@ -7,39 +7,45 @@ from app.core.database import async_session_factory
 from app.market_data.iss_client import MOEXISSClient
 import httpx
 
-SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"]
+SYMBOLS = [
+    "ADAUSDT", "APTUSDT", "ARBUSDT", "ATOMUSDT", "AVAXUSDT",
+    "BNBUSDT", "BTCUSDT", "DOGEUSDT", "DOTUSDT", "ETHUSDT",
+    "FILUSDT", "ICPUSDT", "LINKUSDT", "LTCUSDT", "MATICUSDT",
+    "OPUSDT", "SOLUSDT", "TRXUSDT", "UNIUSDT", "XRPUSDT",
+]
 
 BASE_PRICES = {
-    "BTCUSDT": 67000.0,
-    "ETHUSDT": 3500.0,
-    "SOLUSDT": 170.0,
-    "BNBUSDT": 600.0,
-    "XRPUSDT": 0.55,
-    "DOGEUSDT": 0.15,
+    "ADAUSDT": 0.45, "APTUSDT": 9.0, "ARBUSDT": 1.2, "ATOMUSDT": 8.0, "AVAXUSDT": 35.0,
+    "BNBUSDT": 610.0, "BTCUSDT": 67000.0, "DOGEUSDT": 0.15, "DOTUSDT": 7.0, "ETHUSDT": 3500.0,
+    "FILUSDT": 6.0, "ICPUSDT": 12.0, "LINKUSDT": 16.0, "LTCUSDT": 85.0, "MATICUSDT": 0.70,
+    "OPUSDT": 3.0, "SOLUSDT": 170.0, "TRXUSDT": 0.12, "UNIUSDT": 10.0, "XRPUSDT": 0.55,
 }
 
-BINANCE_API = "https://api.binance.com/api/v3"
+BYBIT_API = "https://api.bybit.com/v5"
 
-def interval_to_binance(interval: str) -> str:
-    """Convert our interval format to Binance kline interval."""
+def interval_to_bybit(interval: str) -> str:
+    """Convert our interval format to Bybit kline interval."""
     mapping = {
-        "1d": "1d",
-        "1h": "1h",
-        "1min": "1m",
-        "5m": "5m",
-        "15m": "15m",
-        "4h": "4h",
+        "1d": "D",
+        "1h": "60",
+        "1min": "1",
+        "5m": "5",
+        "15m": "15",
+        "4h": "240",
     }
-    return mapping.get(interval, "1d")
+    return mapping.get(interval, "D")
+
+interval_to_binance = interval_to_bybit
 
 async def fetch_binance_ohlcv(symbol: str, interval: str = "1d", limit: int = 500) -> pd.DataFrame:
-    """Fetch real OHLCV data from Binance API."""
-    binance_interval = interval_to_binance(interval)
-    url = f"{BINANCE_API}/klines"
+    """Fetch real OHLCV data from Bybit API."""
+    bybit_interval = interval_to_bybit(interval)
+    url = f"{BYBIT_API}/market/kline"
     params = {
+        "category": "spot",
         "symbol": symbol.upper(),
-        "interval": binance_interval,
-        "limit": limit,
+        "interval": bybit_interval,
+        "limit": min(limit, 1000),
     }
     
     try:
@@ -48,25 +54,27 @@ async def fetch_binance_ohlcv(symbol: str, interval: str = "1d", limit: int = 50
             response.raise_for_status()
             data = response.json()
         
-        if not data:
+        result = data.get("result", {})
+        klines = result.get("list", [])
+        if not klines:
             return pd.DataFrame()
         
-        df = pd.DataFrame(data, columns=[
-            "open_time", "open", "high", "low", "close", "volume",
-            "close_time", "quote_volume", "trades", "taker_buy_base",
-            "taker_buy_quote", "ignore"
-        ])
+        rows = []
+        for k in klines:
+            rows.append({
+                "time": datetime.fromtimestamp(int(k[0]) / 1000),
+                "symbol": symbol,
+                "open": float(k[1]),
+                "high": float(k[2]),
+                "low": float(k[3]),
+                "close": float(k[4]),
+                "volume": float(k[5]),
+            })
         
-        df["time"] = pd.to_datetime(df["open_time"], unit="ms")
-        df["symbol"] = symbol
-        df = df[["time", "symbol", "open", "high", "low", "close", "volume"]].copy()
-        
-        for col in ["open", "high", "low", "close", "volume"]:
-            df[col] = pd.to_numeric(df[col], errors="coerce")
-        
+        df = pd.DataFrame(rows).sort_values("time").reset_index(drop=True)
         return df
     except Exception as e:
-        print(f"Error fetching Binance data for {symbol}: {e}")
+        print(f"Error fetching Bybit data for {symbol}: {e}")
         return pd.DataFrame()
 
 def generate_synthetic_ohlcv(symbol: str, days: int = 365, interval: str = "1d") -> pd.DataFrame:

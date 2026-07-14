@@ -9,22 +9,22 @@ interface HeaderProps {
 
 export function Header({ activeView, onViewChange }: HeaderProps) {
   const { wsConnected, portfolio, quotes, selectedSymbol, setPortfolio } = useStore()
-  const [mlStatus, setMlStatus] = useState<any>(null)
+  const [pureStatus, setPureStatus] = useState<any>(null)
   const quote = quotes?.[selectedSymbol]
 
   useEffect(() => {
-    api.getMLStatus().then(setMlStatus).catch(() => {})
+    api.getMLStatus().then(setPureStatus).catch(() => {})
     api.getPortfolio().then(setPortfolio).catch(() => {})
-    const mlInterval = setInterval(() => {
-      api.getMLStatus().then(setMlStatus).catch(() => {})
+    const pi = setInterval(() => {
+      api.getMLStatus().then(setPureStatus).catch(() => {})
     }, 30000)
-    const portfolioInterval = setInterval(() => {
+    const portf = setInterval(() => {
       api.getPortfolio().then(setPortfolio).catch(() => {})
     }, 15000)
-    return () => { clearInterval(mlInterval); clearInterval(portfolioInterval) }
+    return () => { clearInterval(pi); clearInterval(portf) }
   }, [setPortfolio])
 
-  const tracked = mlStatus?.symbols_tracked ?? 0
+  const tracked = pureStatus?.symbols ?? 0
   const positionsCount = portfolio?.positions?.length || 0
   
   const pnl = portfolio.totalEquity - portfolio.initialCapital
@@ -71,12 +71,12 @@ export function Header({ activeView, onViewChange }: HeaderProps) {
         </div>
 
         <div className="strategy-status-badge">
-          <span className="strategy-name">LR</span>
+          <span className="strategy-name">LGBM</span>
           <span className={`strategy-state ${tracked > 0 ? 'active' : 'idle'}`}>
             {tracked > 0 ? (
-              <><span className="pulse-dot" /> {tracked} symbols</>
+              <><span className="pulse-dot" /> {tracked} pairs</>
             ) : (
-              'Collecting data...'
+              'Training...'
             )}
           </span>
         </div>
@@ -110,8 +110,8 @@ export function Header({ activeView, onViewChange }: HeaderProps) {
           )}
         </div>
         <div className="last-update">
-          <span className="update-label">Strategy</span>
-          <span className="update-time">Universal Soldier</span>
+          <span className="update-label">Model</span>
+          <span className="update-time">Pure ML LightGBM</span>
         </div>
       </div>
     </header>

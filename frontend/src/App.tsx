@@ -5,6 +5,7 @@ import { Watchlist } from './components/Watchlist/Watchlist'
 import { AIPanel } from './components/AIPanel/AIPanel'
 import { OrdersPanel } from './components/Orders/OrdersPanel'
 import { PortfolioPanel } from './components/Portfolio/PortfolioPanel'
+import { TradesStatsPanel } from './components/Portfolio/TradesStats'
 import { ReportsPage } from './components/Reports/ReportsPage'
 import { TrainingDashboard } from './components/TrainingDashboard/TrainingDashboard'
 import { Header } from './components/Layout/Header'
@@ -42,6 +43,7 @@ function App() {
             <aside className="sidebar-right">
               <AIPanel />
               <ErrorBoundary><PortfolioPanel /></ErrorBoundary>
+              <ErrorBoundary><TradesStatsPanel /></ErrorBoundary>
             </aside>
           </>
         )}

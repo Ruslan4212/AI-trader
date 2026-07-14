@@ -75,7 +75,7 @@ export const useStore = create<AppState>((set, get) => ({
   candleTicks: {},
   orders: [],
   activeOrders: [],
-  portfolio: { totalEquity: 20000, cashBalance: 20000, openPnl: 0, initialCapital: 20000 },
+  portfolio: { totalEquity: 20000, cashBalance: 20000, openPnl: 0, realizedPnl: 0, initialCapital: 20000, originalCapital: 20000 },
   portfolioMetrics: null,
   equityCurve: [],
   aiPredictions: {},
@@ -137,7 +137,9 @@ export const useStore = create<AppState>((set, get) => ({
               totalEquity: d.total_equity ?? d.totalEquity,
               cashBalance: d.cash_balance ?? d.cashBalance,
               openPnl: d.open_pnl ?? d.openPnl,
+              realizedPnl: d.realized_pnl ?? d.realizedPnl ?? 0,
               initialCapital: d.initial_capital ?? d.initialCapital,
+              originalCapital: d.original_capital ?? d.originalCapital ?? 20000,
               positions: (d.positions || []).map((p: any) => ({
                 symbol: p.symbol,
                 quantity: p.quantity,

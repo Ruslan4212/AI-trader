@@ -1,18 +1,12 @@
 import { useStore } from '../../store/useStore'
 import type { Position } from '../../types'
 
-// Assets actively traded by the SMC POI v5 model.
+// Assets traded by the Pure ML model — 20 crypto USDT pairs.
 const WATCHLIST_SYMBOLS = [
-  // Crypto
-  'ADAUSDT', 'ATOMUSDT', 'DOGEUSDT', 'DOTUSDT',
-  'ICPUSDT', 'OPUSDT', 'TRXUSDT', 'XRPUSDT',
-  // MOEX stocks (baseline v1 subset)
-  'APTK', 'DZRD', 'GTRK', 'JNOS', 'JNOSP',
-  'MFGS', 'MFGSP', 'MGTS', 'MISBP', 'PRFN',
-  'RBCM', 'RNFT', 'ROLO', 'RTSB', 'RTSBP',
-  'RUAL', 'SARE', 'SAREP', 'SOFL', 'SVETP',
-  'TASB', 'TASBP', 'TGKB', 'TGKBP', 'TGKN',
-  'TORS', 'VGSB', 'VGSBP', 'VJGZP',
+  'ADAUSDT', 'APTUSDT', 'ARBUSDT', 'ATOMUSDT', 'AVAXUSDT',
+  'BNBUSDT', 'BTCUSDT', 'DOGEUSDT', 'DOTUSDT', 'ETHUSDT',
+  'FILUSDT', 'ICPUSDT', 'LINKUSDT', 'LTCUSDT', 'MATICUSDT',
+  'OPUSDT', 'SOLUSDT', 'TRXUSDT', 'UNIUSDT', 'XRPUSDT',
 ]
 
 function displaySymbol(symbol: string): string {
@@ -24,11 +18,7 @@ function displaySymbol(symbol: string): string {
 
 function formatPrice(symbol: string, price: number | undefined): string {
   if (price === undefined) return '—'
-  if (symbol.endsWith('USDT')) {
-    return '$' + price.toFixed(price < 1 ? 4 : price < 100 ? 2 : 1)
-  }
-  // MOEX prices in rubles
-  return '₽' + price.toFixed(price < 100 ? 2 : 1)
+  return '$' + price.toFixed(price < 1 ? 4 : price < 100 ? 2 : 1)
 }
 
 export function Watchlist() {
@@ -38,7 +28,7 @@ export function Watchlist() {
 
   return (
     <div className="panel" style={{ margin: 0, border: 'none', height: '100%' }}>
-      <div className="panel-header">Watchlist — SMC POI v5</div>
+      <div className="panel-header">Watchlist — Pure ML</div>
       <table className="table">
         <thead>
           <tr>

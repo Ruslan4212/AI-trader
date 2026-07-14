@@ -13,7 +13,8 @@ from app.core.redis import get_redis
 from app.api.ws_manager import manager
 from app.market_data.iss_client import MOEXISSClient
 from app.market_data.binance_client import binance_client, CRYPTO_SYMBOLS
-from app.market_data.data_loader import generate_synthetic_ohlcv, fetch_binance_ohlcv, SYMBOLS, BASE_PRICES, interval_to_binance
+from app.market_data.data_loader import generate_synthetic_ohlcv, fetch_binance_ohlcv, SYMBOLS, BASE_PRICES, interval_to_bybit as interval_to_binance
+from app.market_data.moex_client import MOEX_SYMBOLS
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["market"])
@@ -93,7 +94,7 @@ async def get_ohlcv(
         ]
     else:
         # For crypto symbols, fetch real data from Binance
-        if symbol in ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT"]:
+        if symbol in CRYPTO_SYMBOLS:
             binance_interval = interval_to_binance(interval_code)
             df = await fetch_binance_ohlcv(symbol, interval=binance_interval, limit=500)
             if not df.empty:

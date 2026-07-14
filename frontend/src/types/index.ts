@@ -50,7 +50,9 @@ export interface PortfolioState {
   totalEquity: number
   cashBalance: number
   openPnl: number
+  realizedPnl: number
   initialCapital: number
+  originalCapital: number
   positions?: Position[]
 }
 
@@ -123,4 +125,50 @@ export interface MonthlyReport {
   bestTrade: number
   worstTrade: number
   avgPnl: number
+}
+
+export interface TradesStats {
+  summary: {
+    totalTrades: number
+    wins: number
+    losses: number
+    winRatePct: number
+    grossProfit: number
+    grossLoss: number
+    profitFactor: number
+    netPnl: number
+  }
+  openPositions: {
+    symbol: string
+    direction: string
+    quantity: number
+    avgEntry: number
+    currentPrice: number
+    pnl: number
+    returnPct: number
+    stopLoss: number | null
+  }[]
+  perSymbol: {
+    symbol: string
+    trades: number
+    wins: number
+    losses: number
+    winRatePct: number
+    totalPnl: number
+    avgWin: number
+    avgLoss: number
+    grossProfit: number
+    grossLoss: number
+  }[]
+  pnlBuckets: Record<string, number>
+  closedTrades: {
+    symbol: string
+    side: string
+    pnl: number
+    price: number
+    quantity: number
+    openedAt: string
+    closedAt: string
+    closedReason: string
+  }[]
 }

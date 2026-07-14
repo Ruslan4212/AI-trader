@@ -1,0 +1,889 @@
+================================================================================
+                    AI QUANT TRADING PLATFORM — ПОЛНАЯ ДОКУМЕНТАЦИЯ
+================================================================================
+
+Содержание:
+  1. Обзор проекта
+  2. Архитектура системы
+  3. Технологический стек
+  4. Структура файлов
+  5. Инфраструктура (Docker)
+  6. Бэкенд (FastAPI + Python)
+  7. Фронтенд (React + TypeScript)
+  8. ML-модели и стратегии
+  9. Торговый движок (VirtualExchangeEngine)
+  10. Управление портфелем
+  11. WebSocket и реалтайм
+  12. База данных (TimescaleDB)
+  13. API Endpoints
+  14. Конфигурация и переменные окружения
+  15. Запуск и развёртывание
+  16. Бэктестирование
+  17. Текущее состояние production
+  18. Известные проблемы и ограничения
+  19. Рекомендации по доработке
+
+================================================================================
+1. ОБЗОР ПРОЕКТА
+================================================================================
+
+AI Quant Trading Platform — полноценная платформа для автоматической торговли
+криптовалютами на спот-рынке Bybit, управляемая ML-моделями LightGBM.
+
+Основная стратегия: Pure ML H1 — предсказание направления следующего часового
+закрытия для 19 крипто-пар на основе LightGBM бустинга. Модель переобучается
+каждые 24 часа, позиции удерживаются до разворота сигнала (hold-until-reverse).
+
+Текущие результаты V2 бэктеста (41 день, 19 пар):
+  - Win Rate: 68.9%
+  - Return: +142%
+  - Profit Factor: 3.92
+  - Max Drawdown: -1.02%
+  - SL hit rate: 36/4507 (0.8%)
+  - При conf >= 0.7: WR 92.6%
+
+Стартовый капитал: $20,000
+
+================================================================================
+2. АРХИТЕКТУРА СИСТЕМЫ
+================================================================================
+
+┌─────────────┐    ┌──────────────┐    ┌─────────────┐
+│  Frontend   │◄──►│   Backend    │◄──►│  PostgreSQL  │
+│  React+Vite │    │   FastAPI    │    │ TimescaleDB  │
+│  Port 5174  │    │   Port 8000  │    │  Port 5435   │
+└─────────────┘    └──────┬───────┘    └─────────────┘
+                          │
+               ┌──────────┼──────────┐
+               │          │          │
+         ┌─────┴──┐  ┌───┴────┐  ┌─┴──────┐
+         │ Redis  │  │ Bybit  │  │ MLflow  │
+         │ Port   │  │  WS +  │  │ Port    │
+         │ 6381   │  │  REST  │  │ 5001    │
+         └────────┘  └────────┘  └─────────┘
+
+Потоки данных:
+1. Bybit WebSocket → binance_client.py → market_simulator() → WebSocket → Frontend
+2. Bybit REST → pure_ml_strategy.py → LightGBM модель → сигналы
+3. Сигналы → VirtualExchangeEngine → PostgreSQL → Frontend
+4. Auto-trade: PureML сигналы → execute_order() → позиции в Redis + DB
+
+================================================================================
+3. ТЕХНОЛОГИЧЕСКИЙ СТЕК
+================================================================================
+
+Бэкенд:
+  - Python 3.11
+  - FastAPI 0.104.1 + Uvicorn 0.24.0
+  - SQLAlchemy 2.0.23 (async)
+  - asyncio + websockets 12.0
+  - pandas 2.1.3, numpy 1.26.2
+  - scikit-learn 1.3.2
+  - LightGBM 4.1.0 (основная модель)
+  - XGBoost 2.1.4 (fallback)
+  - httpx 0.25.2 (async HTTP)
+  - Redis 5.0.1 (кэширование состояния)
+  - MLflow 2.8.1 (трекинг экспериментов)
+
+Фронтенд:
+  - React 18.3.1
+  - TypeScript 5.4
+  - Vite 5.4
+  - Zustand 4.5.0 (стейт-менеджмент)
+  - Recharts 2.12.0 (графики)
+  - Custom Canvas Chart (свечные графики)
+
+Инфраструктура:
+  - Docker + Docker Compose 3.9
+  - TimescaleDB (PostgreSQL 16)
+  - Redis 7 Alpine
+  - MLflow
+
+================================================================================
+4. СТРУКТУРА ФАЙЛОВ
+================================================================================
+
+AIprojectFree/
+├── .env                          # Переменные окружения
+├── .gitignore
+├── docker-compose.yml            # Оркестрация всех сервисов
+├── Makefile                      # Команды запуска
+├── DOCUMENTATION.txt             # Этот файл
+├── test_h1_v2.py                 # Бэктест V2 (hold-until-reverse + SL)
+│
+├── backend/
+│   ├── Dockerfile                # Python 3.11-slim
+│   ├── requirements.txt          # Python зависимости
+│   ├── data/
+│   │   ├── pure_ml_h1_model.pkl  # Сохранённая H1 LightGBM модель
+│   │   └── h1_cache/             # Кэш H1 данных (24h TTL)
+│   │       └── h1_data.pkl
+│   │
+│   └── app/
+│       ├── __init__.py
+│       ├── main.py               # FastAPI app + lifespan + фоновые задачи (835 строк)
+│       ├── models.py             # SQLAlchemy модели (111 строк)
+│       │
+│       ├── core/
+│       │   ├── config.py         # Pydantic Settings (30 строк)
+│       │   ├── database.py       # Async SQLAlchemy engine + session (27 строк)
+│       │   └── redis.py          # Async Redis client (14 строк)
+│       │
+│       ├── api/
+│       │   ├── ws_manager.py     # WebSocket ConnectionManager (37 строк)
+│       │   ├── market_data.py    # /api/v1/market/* эндпоинты (257 строк)
+│       │   ├── trading.py        # /api/v1/trading/* эндпоинты (245 строк)
+│       │   ├── portfolio.py      # /api/v1/portfolio/* эндпоинты (46 строк)
+│       │   ├── ml_trading.py     # /api/v1/ml/* эндпоинты (148 строк)
+│       │   ├── reports.py        # /api/v1/reports/* эндпоинты (74 строк)
+│       │   └── ai_models.py      # /api/v1/ai/* эндпоинты (114 строк)
+│       │
+│       ├── market_data/
+│       │   ├── binance_client.py # Bybit WebSocket клиент (386 строк)
+│       │   ├── data_loader.py    # Bybit REST OHLCV загрузчик (148 строк)
+│       │   ├── iss_client.py     # MOEX ISS клиент (legacy)
+│       │   └── moex_client.py    # MOEX клиент (legacy)
+│       │
+│       ├── ml/
+│       │   ├── pure_ml_strategy.py    # ОСНОВНАЯ МОДЕЛЬ: H1 LightGBM (519 строк)
+│       │   ├── train_smc_poi.py       # Swing High/Low детектор (для фичей)
+│       │   ├── ensemble.py            # Ансамбль предикторов
+│       │   ├── features.py            # Feature engineering
+│       │   ├── ml_trading_service.py  # ML торговый сервис
+│       │   ├── production_strategy.py # Universal Strategy (LogisticRegression)
+│       │   ├── explainability.py      # SHAP объяснения
+│       │   ├── smc_strategy.py        # SMC стратегия
+│       │   ├── smc_instance.py        # SMC экземпляр
+│       │   ├── smc_trading_service.py # SMC торговый сервис
+│       │   ├── smc_paper_trader.py    # SMC paper trading
+│       │   ├── data_downloader.py     # Загрузчик данных
+│       │   ├── train_smc_model.py     # Обучение SMC модели
+│       │   ├── train_smc_poi_reg.py   # SMC регрессия
+│       │   ├── train_smc_poi_futures.py # SMC фьючерсы
+│       │   ├── train_tf_test.py       # Тест таймфреймов
+│       │   ├── backtest_*.py          # Различные бэктесты
+│       │   └── saved_models/          # Сохранённые модели
+│       │       ├── crypto_production_model.pkl
+│       │       └── crypto_production_model_lr.pkl
+│       │
+│       ├── trading/
+│       │   ├── engine.py              # VirtualExchangeEngine (364 строки)
+│       │   ├── strategy_service.py    # Multi-TF EMA стратегия (299 строк)
+│       │   ├── commissions.py         # Комиссии (19 строк)
+│       │   ├── risk.py                # Риск-менеджмент (40 строк)
+│       │   ├── slippage.py            # Slipage модель (30 строк)
+│       │   └── __init__.py
+│       │
+│       ├── portfolio/
+│       │   ├── portfolio.py           # PortfolioEngine (250 строк)
+│       │   ├── metrics.py             # Re-export
+│       │   └── __init__.py
+│       │
+│       ├── indicators/                # (пусто, legacy)
+│       │
+│       ├── reporting/
+│       │   ├── reports.py             # ReportGenerator (86 строк)
+│       │   └── __init__.py
+│       │
+│       └── scripts/
+│           ├── run_backtest.py        # Запуск бэктеста
+│           ├── seed_data.py           # Начальная загрузка данных
+│           └── __init__.py
+│
+├── frontend/
+│   ├── Dockerfile                # Node 20 Alpine
+│   ├── package.json              # npm зависимости
+│   ├── tsconfig.json             # TypeScript конфиг
+│   ├── vite.config.ts            # Vite конфиг + proxy
+│   ├── index.html                # HTML entry point
+│   │
+│   └── src/
+│       ├── main.tsx              # React entry
+│       ├── App.tsx               # Root component + views
+│       ├── vite-env.d.ts
+│       │
+│       ├── types/
+│       │   └── index.ts          # TypeScript интерфейсы
+│       │
+│       ├── services/
+│       │   └── api.ts            # API клиент (все эндпоинты)
+│       │
+│       ├── store/
+│       │   └── useStore.ts       # Zustand store + WebSocket
+│       │
+│       ├── styles/
+│       │   └── global.css        # CSS стили
+│       │
+│       └── components/
+│           ├── Layout/
+│           │   └── Header.tsx     # Навигация + WS статус
+│           ├── Chart/
+│           │   ├── ChartContainer.tsx  # Контейнер графика
+│           │   ├── CanvasChart.tsx     # Canvas свечной график
+│           │   └── chartUtils.ts       # Утилиты для графика
+│           ├── Watchlist/
+│           │   └── Watchlist.tsx       # Список 20 USDT пар
+│           ├── AIPanel/
+│           │   └── AIPanel.tsx         # AI-панель (Pure ML)
+│           ├── Orders/
+│           │   └── OrdersPanel.tsx     # Ордера + позиции
+│           ├── Portfolio/
+│           │   ├── PortfolioPanel.tsx  # Эквити + метрики
+│           │   └── TradesStats.tsx     # Статистика сделок
+│           ├── Reports/
+│           │   └── ReportsPage.tsx     # Отчёты + лидерборд
+│           ├── TrainingDashboard/
+│           │   └── TrainingDashboard.tsx # ML дашборд
+│           └── ErrorBoundary.tsx       # Error boundary
+│
+└── database/
+    └── init.sql                  # SQL-схема TimescaleDB
+
+================================================================================
+5. ИНФРАСТРУКТУРА (DOCKER)
+================================================================================
+
+docker-compose.yml определяет 5 сервисов:
+
+1. postgres (TimescaleDB 16)
+   - Порт: 5435:5432
+   - База: ai_quant / ai_quant_pass
+   - Volume: postgres_data
+   - Init script: database/init.sql
+
+2. redis (Redis 7 Alpine)
+   - Порт: 6381:6379
+   - Хранит: engine_state, initial_capital, auto_trade_enabled
+
+3. backend (FastAPI)
+   - Порт: 8000:8000
+   - Зависит от: postgres, redis
+   - volumes: ./backend:/app (hot reload)
+   - Command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+4. frontend (Vite dev server)
+   - Порт: 5174:5174
+   - Зависит от: backend
+   - volumes: ./frontend:/app + /app/node_modules
+   - Проксирует /api → backend:8000
+
+5. mlflow
+   - Порт: 5001:5000
+   - Backend store: PostgreSQL
+
+Makefile команды:
+  make up          # Запустить всё
+  make down        # Остановить
+  make build       # Пересобрать
+  make logs        # Логи всех контейнеров
+  make backend     # Логи бэкенда
+  make frontend    # Логи фронтенда
+  make db          # psql консоль
+  make redis       # redis-cli консоль
+  make seed        # Начальная загрузка данных
+  make backtest    # Запуск бэктеста
+
+================================================================================
+6. БЭКЕНД (FASTAPI + PYTHON)
+================================================================================
+
+6.1 ТОЧКА ВХОДА: main.py
+========================
+
+FastAPI приложение с lifespan handler. При старте:
+  1. init_db() — создаёт таблицы
+  2. get_redis() — подключается к Redis
+  3. _restore_engine_state() — восстанавливает cash и позиции из Redis
+  4. _cleanup_zombie_trades() — помечает orphaned open trades как cancelled
+  5. binance_client.start() — запускает 2 WebSocket потока (tickers + klines)
+  6. _restore_auto_trade_state() — восстанавливает auto-trade из Redis
+  7. Создаёт 3 фоновые задачи:
+     - market_simulator() — обновление цен, позиций, WebSocket broadcast
+     - universal_strategy_loop() — EMA стратегия каждые 2 часа
+     - pure_ml_strategy_loop() — PureML переобучение в 00:00 UTC
+
+6.2 ФОНОВЫЕ ЗАДАЧИ
+===================
+
+market_simulator() (главный цикл, 1 сек):
+  - Каждую секунду обновляет цены из Bybit WS
+  - Каждые 10 секунд: обновляет стратегию, broadcast котировки
+  - Каждые 30 секунд: проверяет новые PureML сигналы
+    - Если auto_trade включён:
+      - Закрывает позиции где сигнал развернулся (REBALANCE)
+      - Открывает новые позиции для сигналов без позиции
+      - Валидация цен через Bybit REST (отклонение >5% → skip)
+      - Позиция = 5% от equity, SL = 4×ATR
+    - Broadcast portfolio_update каждые 5 секунд
+  - Каждые 900 секунд: сохраняет portfolio_snapshot в БД
+
+pure_ml_strategy_loop():
+  - При старте: загружает модель с диска или обучает новую
+  - Каждые 24 часа (00:00 UTC): переобучает модель
+  - После переобучения: сбрасывает last_signal_ts, включает auto-trade
+
+universal_strategy_loop():
+  - Каждые 2 часа: генерирует сигнал EMA стратегии
+  - Отправляет через WebSocket
+
+6.3 WEBSOCKET МЕНЕДЖЕР
+=======================
+
+api/ws_manager.py — ConnectionManager:
+  - Хранит подключения по каналам ("market", "orders", "portfolio")
+  - broadcast(channel, message) — отправляет всем подключённым
+  - Подключение через /ws/market/{symbol}
+
+Типы сообщений:
+  - "quote" — котировки всех символов
+  - "candle_tick" — обновление свечи
+  - "kline_update" — обновление K-line
+  - "portfolio_update" — обновление портфеля
+  - "order_update" — обновление ордера
+  - "ml_trade" — ML сделка
+  - "pure_ml_signal" — PureML сигнал
+  - "strategy_status" — статус стратегии
+  - "ping/pong" — keepalive
+
+================================================================================
+7. ФРОНТЕНД (REACT + TYPESCRIPT)
+================================================================================
+
+7.1 СТЕЙТ-МЕНЕДЖМЕНТ
+=====================
+
+store/useStore.ts — Zustand store:
+  - wsConnected, quotes, selectedSymbol
+  - ohlcvData, klineUpdates, candleTicks
+  - orders, portfolio, portfolioMetrics
+  - aiPredictions, strategySignals, strategyStatus
+  - lastMLTrade, orderRefreshTick
+
+WebSocket подключение:
+  - Автоматическое переподключение через 3 сек
+  - Обработка: quote, ai_signal, strategy_status, portfolio_update,
+    order_update, ml_trade, kline_update, candle_tick
+
+7.2 КОМПОНЕНТЫ
+==============
+
+App.tsx — корневой компонент с 3 видами:
+  - "trading" — основной интерфейс (watchlist + chart + orders + AI + portfolio)
+  - "reports" — отчёты и лидерборд
+  - "training" — ML дашборд
+
+Trading Layout:
+  ┌──────────┬─────────────────────┬──────────────┐
+  │ Watchlist│   Chart (Canvas)    │   AIPanel    │
+  │  20 USDT │   + timeframe sel   │  PureML sigs │
+  │          │                     ├──────────────┤
+  │          ├─────────────────────┤  Portfolio   │
+  │          │   Orders Panel      │  + Metrics   │
+  │          │   + Positions       ├──────────────┤
+  │          │   + History         │ TradesStats  │
+  └──────────┴─────────────────────┴──────────────┘
+
+Ключевые компоненты:
+
+Chart/CanvasChart.tsx — кастомный Canvas-график:
+  - Свечные графики (OHLCV)
+  - Crosshair с ценой и временем
+  - Volume bars
+  - Zoom/scroll мышью
+  - Выбор таймфрейма: 1m, 5m, 15m, 1h, 4h, 1D
+  - Countdown до закрытия свечи
+
+AIPanel.tsx — AI панель:
+  - Отображает модель: {currentSignal.model || 'pure_ml_v1'}
+  - Лучший сигнал с направлением и confidence
+  - Таблица всех сигналов
+  - Auto-trade toggle
+  - Инфо: модель, пары, переобучение
+
+OrdersPanel.tsx — ордера:
+  - Купить/Продать с количеством, SL, TP
+  - Открытые позиции с PnL
+  - Кнопка закрытия позиции
+  - История сделок
+
+PortfolioPanel.tsx — портфель:
+  - Эквити кривая (SVG sparkline)
+  - Cash, Open PnL, Realized PnL
+  - Метрики: Win Rate, Sharpe, Sortino, MaxDD, CAGR
+
+7.3 API КЛИЕНТ
+==============
+
+services/api.ts — все вызовы к бэкенду:
+  - getOHLCV, getQuote
+  - createOrder, cancelOrder, getOrders, getTrades
+  - getPortfolio, getPortfolioMetrics, getTradesStats, getEquityCurve
+  - getMLStatus, getMLPrediction, getMLSignals, getMLBestSignal
+  - setAutoTrade, getAutoTradeStatus
+  - getMonthlyReport, getLeaderboard, getAiVsBuyHold
+
+================================================================================
+8. ML-МОДЕЛИ И СТРАТЕГИИ
+================================================================================
+
+8.1 PURE ML H1 — ОСНОВНАЯ СТРАТЕГИЯ
+=====================================
+
+Файл: ml/pure_ml_strategy.py (519 строк)
+Модель: LightGBM бинарный классификатор
+Версия: pure_ml_h1_v1
+Таймфрейм: H1 (часовые свечи)
+Пары: 19 крипто USDT
+
+Символы:
+  ADAUSDT, APTUSDT, ARBUSDT, ATOMUSDT, AVAXUSDT, BNBUSDT, BTCUSDT,
+  DOGEUSDT, DOTUSDT, ETHUSDT, FILUSDT, ICPUSDT, LINKUSDT, LTCUSDT,
+  OPUSDT, SOLUSDT, TRXUSDT, UNIUSDT, XRPUSDT
+
+20 фичей:
+  stoch_k, stoch_d, rsi, ma_dist_20, ma_dist_50, atr_ratio, vol_ratio_5,
+  candle_body, candle_upper, candle_lower, price_position_20,
+  swing_high_dist, swing_low_dist, is_swing_high, is_swing_low,
+  hh_break, ll_break, hour, ret_5, ret_10
+
+Параметры LightGBM:
+  n_estimators=200, max_depth=5, learning_rate=0.05,
+  min_child_samples=30, subsample=0.8, colsample_bytree=0.8,
+  reg_alpha=0.1, reg_lambda=1.0, class_weight='balanced'
+
+Динамический порог:
+  - На валидации перебирается threshold от 0.50 до 0.97 с шагом 0.025
+  - Выбирается порог, максимизирующий взвешенный PnL
+  - Типичное значение: ~0.500
+
+Данные для обучения:
+  - Bybit REST API: /v5/market/kline?category=spot&interval=60
+  - История: с 2024-01-01 до текущего момента
+  - Кэш: /app/data/h1_cache/h1_data.pkl (TTL 24 часа)
+  - Быстрый старт: 300 баров на символ (~15 секунд)
+
+Процесс обучения:
+  1. Скачивание H1 данных (или из кэша)
+  2. Вычисление 20 фичей через compute()
+  3. Построение баров: target = 1 если close[i+1] > close[i]
+  4. Train/test split 80/20 (shuffle=False — temporal)
+  5. Обучение LightGBM
+  6. Подбор лучшего threshold
+  7. Сохранение модели в pickle
+
+Предсказания:
+  - Для каждого символа берётся последний бар
+  - predict_proba → p (вероятность UP)
+  - Если p >= threshold → LONG (direction=1)
+  - Если p <= 1-threshold → SHORT (direction=-1)
+  - Иначе → WAIT (direction=0)
+  - Confidence = |p - 0.5| * 2
+
+Сигналы (PureMLSignal):
+  symbol, direction (1/-1), confidence, proba, entry_price, atr,
+  model_version, timestamp
+
+8.2 MULTI-TF EMA СТРАТЕГИЯ (LEGACY)
+=====================================
+
+Файл: trading/strategy_service.py (299 строк)
+Параметры: EMA(12, 120) на 1h + 4h таймфреймах
+Правило: BUY только когда 1h и 4h EMA12 > EMA120 (и наоборот для SELL)
+Плечо: 2x
+Статус: используется как дополнительный сигнал в universal_strategy_loop
+
+8.3 UNIVERSAL STRATEGY
+=======================
+
+Файл: ml/production_strategy.py
+Тип: LogisticRegression + adaptive SL
+Генерирует сигналы каждые 2 часа
+Комбинирует: regime detection (ADX), confidence, SL адаптацию
+
+8.4 ENSEMBLE PREDICTOR
+=======================
+
+Файл: ml/ensemble.py
+Тип: Ансамбль из нескольких ML моделей
+Используется для fallback-предсказаний
+
+================================================================================
+9. ТОРГОВЫЙ ДВИЖОК (VirtualExchangeEngine)
+================================================================================
+
+Файл: trading/engine.py (364 строки)
+
+Ключевые параметры:
+  - initial_capital: $20,000
+  - commission_rate: 0.05% (0.0005)
+  - min_commission: $0.04
+  - max_daily_loss_pct: 5%
+  - max_position_pct: 30%
+
+Данные:
+  - cash: доступные средства
+  - positions: Dict[str, Position] — открытые позиции
+  - trade_history: список всех сделок
+
+Position:
+  - symbol, quantity (+long, -short), avg_entry, current_price
+  - stop_loss, take_profit
+  - trailing_stop_high, trailing_distance
+  - trade_id
+
+Исполнение ордера (execute_order):
+  1. Проверка дневного лимита убытков
+  2. Проверка лимита позиции (30% от equity)
+  3. Расчёт slipage (на основе объёма и spread)
+  4. Расчёт комиссии (0.05%, минимум $0.04)
+  5. Исполнение: BUY снижает cash, SELL увеличивает
+  6. Обновление/открытие/закрытие позиций
+  7. Расчёт PnL для закрытых сделок
+
+Обновление позиций (update_positions):
+  - Обновляет current_price
+  - Проверяет SL: если цена <= SL → закрытие по STOP_LOSS
+  - Проверяет TP: если цена >= TP → закрытие по TAKE_PROFIT
+  - Trailing stop: если цена упала от пика > trailing_distance → закрытие
+
+Persistence:
+  - Состояние сохраняется в Redis (engine_state)
+  - При старте восстанавливается из Redis
+  - Zombie trades помечаются как cancelled
+
+================================================================================
+10. УПРАВЛЕНИЕ ПОРТФЕЛЕМ
+================================================================================
+
+Файл: portfolio/portfolio.py (250 строк)
+
+get_current_state:
+  - total_equity = cash + sum(position_value)
+  - open_pnl = sum(quantity * (current - entry))
+  - realized_pnl = SUM(pnl) FROM trades WHERE closed
+
+calculate_metrics:
+  - Total Return %, CAGR, Sharpe Ratio, Sortino Ratio
+  - Max Drawdown, Win Rate, Profit Factor
+
+get_trades_stats:
+  - Per-symbol: trades, wins, losses, WR%, total_pnl, avg_win/loss
+  - PnL buckets (распределение PnL по диапазонам)
+  - Последние 50 закрытых сделок
+
+get_equity_curve:
+  - История portfolio_snapshots из TimescaleDB
+
+================================================================================
+11. WEBSOCKET И РЕАЛТАЙМ
+================================================================================
+
+Два WebSocket потока от Bybit:
+
+1. Ticker WS (binance_client._run_tickers):
+   - URL: wss://stream.bybit.com/v5/public/spot
+   - Подписка: tickers.{SYMBOL} (батчами по 10)
+   - Данные: lastPrice, volume24h, bid1Price, ask1Price
+   - Кэширует BinanceQuote с spread, change
+
+2. Kline WS (binance_client._run_klines):
+   - URL: wss://stream.bybit.com/v5/public/spot
+   - Подписка: kline.{interval}.{SYMBOL} (батчами по 10)
+   - Интервалы: 1m, 5m, 15m, 1h, 4h, 1d
+   - Данные: OHLCV + is_closed (confirm)
+
+CandleManager:
+  - Агрегирует тикеры в свечи разных таймфреймов
+  - Генерирует candle_tick события для фронтенда
+  - seed_from_kline — инициализация из WS kline
+
+Тикер throttle: 250ms между broadcast для одного символа
+
+Валидация цен (auto-trade):
+  - REST: GET https://api.bybit.com/v5/market/tickers?category=spot
+  - Если WS цена отклоняется >5% от REST → skip сделку
+
+================================================================================
+12. БАЗА ДАННЫХ (TIMESCALEDB)
+================================================================================
+
+Схема в database/init.sql:
+
+Таблицы:
+  1. ohlcv_1min — минутные свечи (hypertable)
+  2. ohlcv_daily — дневные свечи (hypertable)
+  3. ticks — тикеры (hypertable)
+  4. orderbook — стакан (hypertable)
+  5. trades — сделки (UUID primary key)
+  6. portfolio_snapshots — снимки портфеля (hypertable)
+  7. predictions — предсказания (hypertable)
+
+trades table:
+  id (UUID), symbol, side, order_type, quantity, price,
+  commission, slippage, pnl, opened_at, closed_at,
+  closed_reason (SL/TP/REBALANCE/REVERSE/WAIT/RESTART/CLOSE),
+  ai_confidence, ai_reasoning (JSONB), status
+
+Индексы:
+  - idx_ohlcv_1min_symbol: (symbol, time DESC)
+  - idx_ohlcv_daily_symbol: (symbol, time DESC)
+  - idx_ticks_symbol: (symbol, time DESC)
+  - idx_trades_status: (status)
+  - idx_trades_symbol: (symbol, opened_at DESC)
+
+================================================================================
+13. API ENDPOINTS
+================================================================================
+
+Market Data:
+  GET  /api/v1/market/symbols              — список символов
+  GET  /api/v1/market/ohlcv/{symbol}       — OHLCV данные
+  GET  /api/v1/market/quote/{symbol}       — текущая котировка
+  GET  /api/v1/market/orderbook/{symbol}   — стакан
+  GET  /api/v1/market/binance/status       — WS статус (Bybit)
+  WS   /ws/market/{symbol}                 — WebSocket market data
+
+Trading:
+  POST /api/v1/trading/order               — создать ордер
+  POST /api/v1/trading/close-all           — закрыть все позиции
+  DEL  /api/v1/trading/order/{id}          — отменить ордер
+  GET  /api/v1/trading/orders              — список ордеров
+  GET  /api/v1/trading/trades              — список сделок
+
+Portfolio:
+  GET  /api/v1/portfolio                   — текущее состояние
+  GET  /api/v1/portfolio/history           — эквити кривая
+  GET  /api/v1/portfolio/metrics           — метрики
+  GET  /api/v1/portfolio/trades-stats      — статистика сделок
+
+Pure ML:
+  GET  /api/v1/ml/pure/status              — статус ML
+  GET  /api/v1/ml/pure/predict/{symbol}    — предсказание для символа
+  GET  /api/v1/ml/pure/signals             — все текущие сигналы
+  GET  /api/v1/ml/pure/best                — лучший сигнал
+  POST /api/v1/ml/pure/auto-trade          — вкл/выкл auto-trade
+  GET  /api/v1/ml/pure/auto-trade/status   — статус auto-trade
+  GET  /api/v1/ml/pure/retrain/status      — статус переобучения
+  POST /api/v1/ml/pure/compensate          — компенсация аномальных убытков
+
+ML (legacy/universal):
+  GET  /api/v1/ml/status                   — ML статус
+  GET  /api/v1/ml/predict/{symbol}         — ML предсказание
+  GET  /api/v1/ml/signals                  — ML сигналы
+  POST /api/v1/ml/auto-trade               — ML auto-trade toggle
+  GET  /api/v1/ml/universal/status         — Universal strategy статус
+  GET  /api/v1/ml/universal/predict/{sym}  — Universal предсказание
+  GET  /api/v1/ml/universal/signals        — Universal сигналы
+  GET  /api/v1/ml/universal/best           — Universal лучший сигнал
+
+Reports:
+  GET  /api/v1/reports/monthly/{year}      — месячный отчёт
+  GET  /api/v1/reports/annual/{year}       — годовой отчёт
+  GET  /api/v1/reports/leaderboard         — лидерборд моделей
+  GET  /api/v1/reports/ai-vs-buyhold       — AI vs Buy&Hold
+
+Strategy:
+  GET  /api/v1/strategy/status             — EMA стратегия статус
+  GET  /api/v1/strategy/signal/{symbol}    — EMA сигнал
+
+Health:
+  GET  /api/v1/health                      — health check
+
+================================================================================
+14. КОНФИГУРАЦИЯ И ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ
+================================================================================
+
+.env файл:
+  POSTGRES_USER=ai_quant
+  POSTGRES_PASSWORD=ai_quant_pass
+  POSTGRES_DB=ai_quant
+  POSTGRES_HOST=postgres
+  POSTGRES_PORT=5432
+  DATABASE_URL=postgresql+asyncpg://ai_quant:ai_quant_pass@postgres:5432/ai_quant
+
+  REDIS_HOST=redis
+  REDIS_PORT=6379
+  REDIS_URL=redis://redis:6379/0
+
+  MLFLOW_TRACKING_URI=http://mlflow:5000
+
+  BACKEND_HOST=0.0.0.0
+  BACKEND_PORT=8000
+
+  INITIAL_CAPITAL=20000
+  COMMISSION_STOCK=0.0005
+  COMMISSION_FUTURES=1.0
+  MIN_COMMISSION=0.04
+
+  MOEX_ISS_BASE_URL=https://iss.moex.com/iss
+
+  BINANCE_WS_URL=wss://stream.bybit.com/v5/public/spot
+
+core/config.py — Pydantic Settings:
+  - app_name: "AI Quant Trading Platform"
+  - debug: True
+  - binance_ws_url: "wss://stream.bybit.com/v5/public/spot"
+  - initial_capital: 20000.0
+  - commission_stock: 0.0005
+
+================================================================================
+15. ЗАПУСК И РАЗВЁРТЫВАНИЕ
+================================================================================
+
+Предварительные требования:
+  - Docker + Docker Compose
+  - Git
+
+Быстрый старт:
+  git clone <repo>
+  cd AIprojectFree
+  cp .env .env  # убедиться что .env на месте
+  make up       # или docker-compose up -d
+
+При старте:
+  1. PostgreSQL инициализируются из init.sql
+  2. Backend подключается к БД и Redis
+  3. Bybit WebSocket подключается к 19 символам
+  4. PureML загружает модель с диска
+  5. В фоне загружает 300 H1 баров для предсказаний
+  6. Автоматически открывает 19 позиций по сигналам
+  7. Frontend доступен на http://localhost:5174
+  8. Backend API на http://localhost:8000
+
+Сброс состояния:
+  docker-compose exec redis redis-cli FLUSHALL
+  docker-compose exec postgres psql -U ai_quant -d ai_quant -c "DELETE FROM trades;"
+
+Для полного сброса:
+  docker-compose down -v  # удалит volumes
+  make up
+
+================================================================================
+16. БЭКТЕСТИРОВАНИЕ
+================================================================================
+
+Файл: test_h1_v2.py (461 строка)
+
+V2 Backtest (текущая версия):
+  - Динамический threshold (как в production)
+  - Hold until reverse (без force-close каждые 2h)
+  - SL = 4×ATR с intra-bar simulation
+  - 19 крипто-пар Bybit
+
+Запуск:
+  python test_h1_v2.py
+
+Параметры:
+  TRAIN_START: 2024-01-01
+  TRAIN_END: 2026-06-01
+  TEST_START: 2026-06-02
+  INITIAL: $20,000
+  POSITION_SIZE_PCT: 5%
+  SL_MULT: 4.0
+  COMMISSION: 0.05%
+  SLIPPAGE: 0.1%
+
+Walk-forward:
+  - Каждые 24 часа: переобучение на всех накопленных данных
+  - На каждом баре: проверка SL → проверка сигнала → открытие/закрытие
+  - PnL = INITIAL × POSITION_SIZE_PCT × (ret_net)
+
+Rезультаты V2:
+  Trades: 4507 за 41 день
+  Win Rate: 68.9%
+  Return: +142%
+  Final: ~$48,400
+  Max Drawdown: -1.02%
+  Profit Factor: 3.92
+  SL exits: 36
+  Signal reverse exits: majority
+  conf >= 0.7: 54 trades, WR 92.6%
+
+================================================================================
+17. ТЕКУЩЕЕ СОСТОЯНИЕ PRODUCTION
+================================================================================
+
+Статус: РАБОТАЕТ (по состоянию на июль 2026)
+
+  - Bybit WS подключен (19 тикеров + 114 kline топиков)
+  - PureML модель: pure_ml_h1_v1, загружена с диска
+  - 19 позиций открыты (LONG/SHORT)
+  - Auto-trade: включён
+  - Redis persistence: engine_state сохраняется
+  - H1 кэш: /app/data/h1_cache/h1_data.pkl
+
+Мониторинг:
+  - Логи: docker-compose logs -f backend
+  - WebSocket: ws://localhost:8000/ws/market/BTCUSDT
+  - API: curl http://localhost:8000/api/v1/portfolio
+  - Redis: docker-compose exec redis redis-cli GET engine_state
+
+================================================================================
+18. ИЗВЕСТНЫЕ ПРОБЛЕМЫ И ОГРАНИЧЕНИЯ
+================================================================================
+
+1. Bybit spot WS лимит: 10 топиков на subscribe
+   - Решено: батчи по 10
+   - kline подписка: 19 × 6 = 114 топиков → 12 батчей
+
+2. Bybit spot тикер не содержит bid1Price/ask1Price
+   - Решено: fallback на lastPrice для bid/ask
+
+3. WebSocket price glitches
+   - Решено: валидация через Bybit REST (отклонение >5% → skip)
+
+4. H1 данные: полная загрузка ~38 минут
+   - Решено: кэширование на 24h, быстрый старт с 300 барами
+
+5. PureML __init__ блокировал startup
+   - Решено: H1 загрузка в daemon thread
+
+6. interval_to_binance ImportError
+   - Решено: alias interval_to_binance = interval_to_bybit в data_loader.py
+
+7. Математика позиций при большом количестве
+   - 19 позиций × 5% = 95% equity задействовано
+   - Остаток cash минимален
+
+8. Логирование на русском языке в strategy_service.py
+   - Причины и описания на русском
+
+9. Legacy код:
+   - MOEX ISS клиент (iss_client.py) — не используется для крипто
+   - MOEX символы (moex_client.py) — legacy
+   - Некоторые ML файлы (smc_*) — эксперименты
+
+================================================================================
+19. РЕКОМЕНДАЦИИ ПО ДОРАБОТКЕ
+================================================================================
+
+Приоритетные:
+  1. Добавить trailing stop в auto-trade (сейчас только SL)
+  2. Оптимизировать position sizing: не все 19 пар сразу, а топ-N по conf
+  3. Добавить drawdown стоп: если equity < X% от peak → закрыть все
+  4. Реализовать partial take-profit (закрыть 50% на +2%, остальное trailing)
+  5. Добавить корреляционный фильтр: не открывать highly correlated пары
+
+Средние:
+  6. Перейти на ATR-based position sizing (вместо фиксированных 5%)
+  7. Добавить multiple timeframe features (H4, D1) в H1 модель
+  8. Реализовать ensemble: LightGBM + XGBoost + CatBoost
+  9. Добавить sentiment features (Fear & Greed Index)
+  10. Визуализация equity curve в реальном времени на фронте
+
+Низкие:
+  11. Очистить legacy MOEX код
+  12. Добавить unit-тесты
+  13. CI/CD pipeline
+  14. Мониторинг через Prometheus + Grafana
+  15. Telegram уведомления о сделках
+
+Технический долг:
+  - Многие файлы в ml/ — эксперименты, можно удалить
+  - data_loader.py всё ещё ссылается на MOEXISSClient
+  - training_dashboard показывает MATICUSDT в списке (не убран)
+  - Некоторые fallback'и генерируют синтетические данные
+
+================================================================================
+КОНЕЦ ДОКУМЕНТАЦИИ
+================================================================================

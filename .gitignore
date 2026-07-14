@@ -13,7 +13,27 @@ mlruns/
 .DS_Store
 .venv/
 venv/
-backend/data/moex/test_data/
-backend/data/moex/results/old_models/
-backend/data/moex/*_15m.parquet
-backend/data/moex/*_30m.parquet
+
+# Data files (too large for git)
+*.pkl
+*.parquet
+*.csv
+*.meta
+backend/data/
+ml_training/data/
+ml_training/results/
+ml_training/models/saved/
+
+# Legacy directories
+baseline_v1/
+baseline_v2/
+ml_training/
+
+# Docker volumes
+postgres_data/
+mlflow_data/
+
+# Reports (large CSVs)
+reports/
+smc_report/
+reference/

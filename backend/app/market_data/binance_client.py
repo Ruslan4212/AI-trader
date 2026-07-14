@@ -12,11 +12,14 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 CRYPTO_SYMBOLS = [
-    "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT",
     "ADAUSDT", "APTUSDT", "ARBUSDT", "ATOMUSDT", "AVAXUSDT",
-    "DOTUSDT", "FILUSDT", "ICPUSDT", "LINKUSDT", "OPUSDT", "UNIUSDT",
-    "TRXUSDT",
+    "BNBUSDT", "BTCUSDT", "DOGEUSDT", "DOTUSDT", "ETHUSDT",
+    "FILUSDT", "ICPUSDT", "LINKUSDT", "LTCUSDT",
+    "OPUSDT", "SOLUSDT", "TRXUSDT", "UNIUSDT", "XRPUSDT",
 ]
+
+BYBIT_WS_PUBLIC = "wss://stream.bybit.com/v5/public/spot"
+BYBIT_REST_BASE = "https://api.bybit.com/v5"
 
 INTERVAL_MS = {
     "1m": 60000,
@@ -25,6 +28,15 @@ INTERVAL_MS = {
     "1h": 3600000,
     "4h": 14400000,
     "1d": 86400000,
+}
+
+BINANCE_TO_BYBIT_INTERVAL = {
+    "1m": "1",
+    "5m": "5",
+    "15m": "15",
+    "1h": "60",
+    "4h": "240",
+    "1d": "D",
 }
 
 
@@ -147,13 +159,11 @@ class BinanceWebSocketClient:
     def __init__(self, symbols: Optional[List[str]] = None):
         self.symbols = symbols or CRYPTO_SYMBOLS
         self._cache: Dict[str, BinanceQuote] = {}
-        self._klines: Dict[str, Dict[str, BinanceKline]] = {}  # symbol -> interval -> kline
+        self._klines: Dict[str, Dict[str, BinanceKline]] = {}
         self._initial_prices: Dict[str, float] = {}
         self._stats = BinanceConnectionStats()
         self._connected = False
-        self._task: Optional[asyncio.Task] = None
-        self._kline_task: Optional[asyncio.Task] = None
-        self._ws_url = settings.binance_ws_url
+        self._tasks: List[asyncio.Task] = []
         self._kline_callbacks: List[Callable[[BinanceKline], Awaitable[None]]] = []
         self._ticker_callbacks: List[Callable[[dict], Awaitable[None]]] = []
 
@@ -175,19 +185,17 @@ class BinanceWebSocketClient:
         return self._klines.get(symbol.upper(), {}).get(interval)
 
     def on_kline(self, callback: Callable[[BinanceKline], Awaitable[None]]):
-        """Register callback for kline updates."""
         self._kline_callbacks.append(callback)
 
     def on_ticker(self, callback: Callable[[dict], Awaitable[None]]):
-        """Register callback for miniTicker updates."""
         self._ticker_callbacks.append(callback)
 
     async def start(self):
-        self._task = asyncio.create_task(self._run())
-        self._kline_task = asyncio.create_task(self._run_klines())
+        self._tasks.append(asyncio.create_task(self._run_tickers()))
+        self._tasks.append(asyncio.create_task(self._run_klines()))
 
     async def stop(self):
-        for task in [self._task, self._kline_task]:
+        for task in self._tasks:
             if task:
                 task.cancel()
                 try:
@@ -196,30 +204,37 @@ class BinanceWebSocketClient:
                     pass
         self._connected = False
 
-    async def _run(self):
+    async def _run_tickers(self):
         backoff = 1
         max_backoff = 30
 
         while True:
             try:
-                stream_path = "/".join(f"{s.lower()}@miniTicker" for s in self.symbols)
-                url = f"{self._ws_url}/ws/{stream_path}"
-                logger.info(f"Connecting to Binance WebSocket: {url}")
-
-                async with websockets.connect(url, ping_interval=20, ping_timeout=10) as ws:
+                logger.info("Connecting to Bybit ticker WebSocket...")
+                async with websockets.connect(BYBIT_WS_PUBLIC, ping_interval=20, ping_timeout=10) as ws:
                     self._connected = True
                     self._stats.connected_since = datetime.now(timezone.utc).isoformat()
                     backoff = 1
-                    logger.info("Binance WebSocket connected")
+                    logger.info("Bybit ticker WebSocket connected")
+
+                    # Subscribe to tickers in batches of 10 (Bybit spot limit)
+                    for i in range(0, len(self.symbols), 10):
+                        batch = self.symbols[i:i+10]
+                        sub_msg = {
+                            "op": "subscribe",
+                            "args": [f"tickers.{s}" for s in batch]
+                        }
+                        await ws.send(json.dumps(sub_msg))
 
                     async for raw in ws:
                         try:
                             event = json.loads(raw)
-                            self._process_event(event)
+                            if event.get("topic", "").startswith("tickers."):
+                                self._process_ticker(event)
                             self._stats.messages_received += 1
                             self._stats.last_message_at = datetime.now(timezone.utc).isoformat()
                         except Exception as e:
-                            logger.warning(f"Error parsing Binance message: {e}")
+                            logger.warning(f"Error parsing Bybit ticker: {e}")
 
             except asyncio.CancelledError:
                 self._connected = False
@@ -227,57 +242,66 @@ class BinanceWebSocketClient:
             except Exception as e:
                 self._connected = False
                 self._stats.reconnect_count += 1
-                logger.warning(f"Binance WebSocket disconnected: {e}. Reconnecting in {backoff}s...")
+                logger.warning(f"Bybit ticker WS disconnected: {e}. Reconnecting in {backoff}s...")
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, max_backoff)
 
     async def _run_klines(self):
-        """Subscribe to kline streams for all symbols."""
         backoff = 1
         max_backoff = 30
+        intervals = ["1m", "5m", "15m", "1h", "4h", "1d"]
 
         while True:
             try:
-                intervals = ["1m", "5m", "15m", "1h", "4h", "1d"]
-                streams = []
-                for symbol in self.symbols:
-                    for interval in intervals:
-                        streams.append(f"{symbol.lower()}@kline_{interval}")
-                
-                stream_path = "/".join(streams)
-                url = f"{self._ws_url}/stream?streams={stream_path}"
-                logger.info(f"Connecting to Binance kline WebSocket")
+                logger.info("Connecting to Bybit kline WebSocket...")
+                async with websockets.connect(BYBIT_WS_PUBLIC, ping_interval=20, ping_timeout=10) as ws:
+                    logger.info("Bybit kline WebSocket connected")
 
-                async with websockets.connect(url, ping_interval=20, ping_timeout=10) as ws:
-                    logger.info("Binance kline WebSocket connected")
+                    # Build all kline topics
+                    topics = []
+                    for symbol in self.symbols:
+                        for interval in intervals:
+                            bybit_int = BINANCE_TO_BYBIT_INTERVAL[interval]
+                            topics.append(f"kline.{bybit_int}.{symbol}")
+
+                    # Subscribe in batches of 10 (Bybit spot limit)
+                    for i in range(0, len(topics), 10):
+                        batch = topics[i:i+10]
+                        sub_msg = {"op": "subscribe", "args": batch}
+                        await ws.send(json.dumps(sub_msg))
 
                     async for raw in ws:
                         try:
-                            message = json.loads(raw)
-                            if "data" in message:
-                                self._process_kline(message["data"])
+                            event = json.loads(raw)
+                            if event.get("topic", "").startswith("kline."):
+                                self._process_kline(event)
                         except Exception as e:
-                            logger.warning(f"Error parsing kline message: {e}")
+                            logger.warning(f"Error parsing Bybit kline: {e}")
 
             except asyncio.CancelledError:
                 return
             except Exception as e:
-                logger.warning(f"Kline WebSocket disconnected: {e}. Reconnecting in {backoff}s...")
+                logger.warning(f"Bybit kline WS disconnected: {e}. Reconnecting in {backoff}s...")
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, max_backoff)
 
-    def _process_event(self, event: dict):
-        raw_symbol = event.get("s", "")
-        symbol = raw_symbol.upper()
+    def _process_ticker(self, event: dict):
+        data = event.get("data")
+        if not data:
+            return
 
+        symbol = data.get("symbol", "").upper()
         if symbol not in self.symbols:
             return
 
-        close_price = float(event.get("c", 0))
-        best_bid = float(event.get("b", 0))
-        best_ask = float(event.get("a", 0))
-        volume = float(event.get("v", 0))
-        event_time = int(event.get("E", 0))
+        close_price = float(data.get("lastPrice", 0))
+        best_bid = float(data.get("bid1Price", 0))
+        best_ask = float(data.get("ask1Price", 0))
+        volume = float(data.get("volume24h", 0))
+        event_time = event.get("ts", int(datetime.now(timezone.utc).timestamp() * 1000))
+
+        if close_price <= 0:
+            return
 
         if symbol not in self._initial_prices:
             self._initial_prices[symbol] = close_price
@@ -288,9 +312,9 @@ class BinanceWebSocketClient:
         self._cache[symbol] = BinanceQuote(
             symbol=symbol,
             last=close_price,
-            bid=best_bid,
-            ask=best_ask,
-            spread=best_ask - best_bid,
+            bid=best_bid if best_bid > 0 else close_price,
+            ask=best_ask if best_ask > 0 else close_price,
+            spread=(best_ask - best_bid) if best_bid > 0 and best_ask > 0 else 0,
             volume=volume,
             change=round(change, 4),
             timestamp=event_time,
@@ -306,34 +330,56 @@ class BinanceWebSocketClient:
             asyncio.create_task(callback(ticker_data))
 
     def _process_kline(self, event: dict):
-        """Process kline/candlestick event."""
-        k = event.get("k", {})
-        if not k:
+        data_list = event.get("data")
+        if not data_list or not isinstance(data_list, list):
             return
 
-        symbol = k.get("s", "").upper()
-        interval = k.get("i", "")
-        
-        kline = BinanceKline(
-            symbol=symbol,
-            interval=interval,
-            open_time=int(k.get("t", 0)),
-            open=float(k.get("o", 0)),
-            high=float(k.get("h", 0)),
-            low=float(k.get("l", 0)),
-            close=float(k.get("c", 0)),
-            volume=float(k.get("v", 0)),
-            close_time=int(k.get("T", 0)),
-            is_closed=k.get("x", False),
-        )
+        for k in data_list:
+            if not isinstance(k, dict):
+                continue
 
-        if symbol not in self._klines:
-            self._klines[symbol] = {}
-        self._klines[symbol][interval] = kline
+            topic = event.get("topic", "")
+            parts = topic.split(".")
+            if len(parts) != 3:
+                continue
 
-        # Notify callbacks
-        for callback in self._kline_callbacks:
-            asyncio.create_task(callback(kline))
+            bybit_interval = parts[1]
+            symbol = parts[2].upper()
+
+            if symbol not in self.symbols:
+                continue
+
+            # Convert Bybit interval back to our format
+            interval = None
+            for our_int, bybit_int in BINANCE_TO_BYBIT_INTERVAL.items():
+                if bybit_int == bybit_interval:
+                    interval = our_int
+                    break
+            if not interval:
+                continue
+
+            open_time = int(k.get("start", 0))
+            close_time = int(k.get("end", 0))
+
+            kline = BinanceKline(
+                symbol=symbol,
+                interval=interval,
+                open_time=open_time,
+                open=float(k.get("open", 0)),
+                high=float(k.get("high", 0)),
+                low=float(k.get("low", 0)),
+                close=float(k.get("close", 0)),
+                volume=float(k.get("volume", 0)),
+                close_time=close_time,
+                is_closed=bool(k.get("confirm", False)),
+            )
+
+            if symbol not in self._klines:
+                self._klines[symbol] = {}
+            self._klines[symbol][interval] = kline
+
+            for callback in self._kline_callbacks:
+                asyncio.create_task(callback(kline))
 
 
 binance_client = BinanceWebSocketClient()

@@ -28,6 +28,12 @@ async def get_portfolio_metrics(db: AsyncSession = Depends(get_db)):
     metrics = await portfolio_engine.calculate_metrics(db)
     return metrics
 
+@router.get("/api/v1/portfolio/trades-stats")
+async def get_trades_stats(db: AsyncSession = Depends(get_db)):
+    """Detailed per-trade and per-symbol PnL statistics."""
+    stats = await portfolio_engine.get_trades_stats(db)
+    return stats
+
 @router.websocket("/ws/portfolio")
 async def portfolio_websocket(websocket: WebSocket):
     await manager.connect(websocket, "portfolio")

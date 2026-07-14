@@ -83,6 +83,7 @@ class Trade(Base):
     pnl = mapped_column(Numeric(12, 2), nullable=True)
     opened_at = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
     closed_at = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_reason = mapped_column(String(20), nullable=True)
     ai_confidence = mapped_column(Numeric(5, 2), nullable=True)
     ai_reasoning = mapped_column(JSON, nullable=True)
     status = mapped_column(String(20), default="open")

@@ -7,7 +7,6 @@ from pydantic import BaseModel
 
 from app.ml.ml_trading_service import ml_trading_service
 from app.ml.production_strategy import strategy as universal_strategy
-from app.ml.smc_instance import smc_service
 
 router = APIRouter(prefix="/api/v1/ml", tags=["ml_trading"])
 
@@ -147,40 +146,3 @@ async def get_universal_best():
     }
 
 
-# === SMC Strategy (POI_RTO + XGBoost) ===
-
-@router.get("/smc/status")
-async def get_smc_status():
-    return smc_service.status()
-
-
-@router.get("/smc/predict/{symbol}")
-async def get_smc_prediction(symbol: str):
-    signal = smc_service.predict(symbol.upper())
-    if signal is None:
-        return {"symbol": symbol.upper(), "signal": "WAIT", "reason": "Insufficient data"}
-    return {
-        "symbol": signal.symbol.upper(),
-        "direction": "LONG" if signal.direction == 1 else "SHORT",
-        "confidence": round(signal.confidence * 100, 1),
-        "entry_price": round(signal.entry_price, 4),
-        "sl": round(signal.sl_adaptive, 4),
-        "model": signal.model_version,
-        "timestamp": signal.timestamp.isoformat(),
-    }
-
-
-@router.get("/smc/best")
-async def get_smc_best():
-    signal = smc_service.get_best_signal()
-    if signal is None:
-        return {"signal": "WAIT", "reason": "No valid signals"}
-    return {
-        "symbol": signal.symbol.upper(),
-        "direction": "LONG" if signal.direction == 1 else "SHORT",
-        "confidence": round(signal.confidence * 100, 1),
-        "entry_price": round(signal.entry_price, 4),
-        "sl": round(signal.sl_adaptive, 4),
-        "model": signal.model_version,
-        "timestamp": signal.timestamp.isoformat(),
-    }
